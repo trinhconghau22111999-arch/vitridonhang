@@ -146,6 +146,11 @@ class MainActivity : AppCompatActivity() {
     private val io = Executors.newSingleThreadExecutor()
     private val markerPlaces = HashMap<Marker, Place>()
 
+    // Nhiều vị trí cùng một chỗ gộp thành một cụm; bấm cụm thì tỏa ra thành vòng tròn nối dây về điểm giữa
+    private class Mk(val p: Place, val color: Int, val label: String)
+    private val CLUSTER_METERS = 12.0
+    private var expandedCluster: String? = null
+
     private var curLoc: Location? = null
     private var selected: Place? = null
     private var centered = false
@@ -538,6 +543,7 @@ class MainActivity : AppCompatActivity() {
             override fun onScroll(event: ScrollEvent?): Boolean = false
             override fun onZoom(event: ZoomEvent?): Boolean {
                 updateZoomLabel()
+                if (expandedCluster != null) refreshMap() // vòng tròn giữ cùng cỡ trên màn hình khi đổi mức phóng
                 return false
             }
         })
@@ -1828,6 +1834,52 @@ class MainActivity : AppCompatActivity() {
         map.overlays.add(m)
     }
 
+    /** Vẽ một cụm: thu gọn thì là một chấm có số lượng; mở ra thì các vị trí xếp vòng tròn, nối dây về điểm giữa. */
+    private fun drawCluster(g: List<Mk>) {
+        val key = g.minOf { it.p.phone }
+        val cLat = g.map { it.p.lat }.average()
+        val cLng = g.map { it.p.lng }.average()
+        val center = GeoPoint(cLat, cLng)
+        val expanded = expandedCluster == key
+        if (expanded) {
+            val sorted = g.sortedWith(compareBy({ it.label.toIntOrNull() ?: Int.MAX_VALUE }, { it.p.name }))
+            val n = sorted.size
+            val rPx = Math.max(dp(52).toDouble(), dp(40) * n / (2 * Math.PI))
+            val metersPerPx = 40075016.686 * Math.cos(Math.toRadians(cLat)) / (256.0 * Math.pow(2.0, map.zoomLevelDouble))
+            val rM = rPx * metersPerPx
+            val dLat = rM / 111320.0
+            val dLng = rM / (111320.0 * Math.cos(Math.toRadians(cLat)))
+            val spots = sorted.mapIndexed { i, mk ->
+                val a = -Math.PI / 2 + 2 * Math.PI * i / n
+                mk to GeoPoint(cLat + dLat * Math.sin(a), cLng + dLng * Math.cos(a))
+            }
+            for ((_, pos) in spots) {
+                val pl = Polyline()
+                pl.setPoints(listOf(center, pos))
+                pl.outlinePaint.color = purple
+                pl.outlinePaint.strokeWidth = dp(2).toFloat()
+                map.overlays.add(pl)
+            }
+            addClusterMarker(center, g.size, key)
+            for ((mk, pos) in spots) addMarker(pos, mk.color, mk.label, mk.p)
+        } else {
+            addClusterMarker(center, g.size, key)
+        }
+    }
+
+    private fun addClusterMarker(pos: GeoPoint, n: Int, key: String) {
+        val m = Marker(map)
+        m.position = pos
+        m.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+        m.icon = BitmapDrawable(resources, dot(purple, n.toString()))
+        m.setOnMarkerClickListener { _, _ ->
+            expandedCluster = if (expandedCluster == key) null else key
+            map.post { refreshMap() }
+            true
+        }
+        map.overlays.add(m)
+    }
+
     private fun refreshMap() {
         map.overlays.clear()
         map.overlays.add(rotationOverlay)
@@ -1851,19 +1903,32 @@ class MainActivity : AppCompatActivity() {
         val todayList = db.todayPlaces(today())
         val nums = savedNumbers()
         val route = todayList.filter { nums.containsKey(it.phone) }
+        val items = ArrayList<Mk>()
         for (p in todayList) {
             val num = nums[p.phone]
-            if (num != null) {
-                addMarker(GeoPoint(p.lat, p.lng), blue, num.toString(), p)
-            } else {
-                addMarker(GeoPoint(p.lat, p.lng), orange, "", p)
-            }
+            items.add(if (num != null) Mk(p, blue, num.toString()) else Mk(p, orange, ""))
         }
         selected?.let { s ->
-            if (todayList.none { it.phone == s.phone }) {
-                addMarker(GeoPoint(s.lat, s.lng), Color.GRAY, "", s)
+            if (todayList.none { it.phone == s.phone }) items.add(Mk(s, Color.GRAY, ""))
+        }
+        // Gom các vị trí nằm sát nhau (cùng một chỗ)
+        val groups = ArrayList<MutableList<Mk>>()
+        for (it in items) {
+            val g = groups.firstOrNull { grp ->
+                Geo.haversine(it.p.lat, it.p.lng, grp[0].p.lat, grp[0].p.lng) <= CLUSTER_METERS
+            }
+            if (g != null) g.add(it) else groups.add(mutableListOf(it))
+        }
+        val keys = HashSet<String>()
+        for (g in groups) {
+            if (g.size == 1) {
+                addMarker(GeoPoint(g[0].p.lat, g[0].p.lng), g[0].color, g[0].label, g[0].p)
+            } else {
+                keys.add(g.minOf { it.p.phone })
+                drawCluster(g)
             }
         }
+        if (expandedCluster != null && expandedCluster !in keys) expandedCluster = null
         curLoc?.let { l ->
             addMarker(GeoPoint(l.latitude, l.longitude), green, if (route.isNotEmpty()) "0" else "", null)
         }
