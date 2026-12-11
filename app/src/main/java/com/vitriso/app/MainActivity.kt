@@ -213,6 +213,11 @@ class MainActivity : AppCompatActivity() {
         val base = File(cacheDir, "osmdroid")
         cfg.osmdroidBasePath = base
         cfg.osmdroidTileCache = File(base, "tiles")
+        // Cache ảnh bản đồ lớn hơn và tải nhiều ô song song: mở lại vùng đã xem sẽ nhanh hơn nhiều
+        cfg.tileFileSystemCacheMaxBytes = 300L * 1024 * 1024
+        cfg.tileFileSystemCacheTrimBytes = 250L * 1024 * 1024
+        cfg.tileDownloadThreads = 8
+        cfg.tileFileSystemThreads = 8
 
         db = Db(this)
         buildUi()
@@ -1207,7 +1212,13 @@ class MainActivity : AppCompatActivity() {
         routeLine = null
     }
 
-    private fun dot(color: Int, label: String): Bitmap {
+    // Chấm đánh số được vẽ một lần rồi dùng lại, không vẽ lại mỗi lần làm mới bản đồ
+    private val dotCache = HashMap<String, Bitmap>()
+
+    private fun dot(color: Int, label: String): Bitmap =
+        dotCache.getOrPut("$color|$label") { dotBuild(color, label) }
+
+    private fun dotBuild(color: Int, label: String): Bitmap {
         val s = dp(34)
         val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
