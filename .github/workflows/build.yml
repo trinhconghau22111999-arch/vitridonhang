@@ -24,7 +24,22 @@ jobs:
           gradle-version: 8.7
 
       - name: Build APK (đã ký, versionCode = số lần build)
-        run: gradle assembleDebug --no-daemon
+        run: |
+          set -o pipefail
+          gradle assembleDebug --no-daemon 2>&1 | tee build.log
+
+      - name: Đẩy log lỗi lên nhánh build-log (chỉ khi build lỗi)
+        if: failure()
+        run: |
+          cp build.log /tmp/build.log
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git checkout --orphan build-log
+          git rm -rf --quiet .
+          cp /tmp/build.log build.log
+          git add build.log
+          git commit -qm "build log"
+          git push -f origin build-log
 
       - name: Đặt tên APK theo phiên bản
         run: |
