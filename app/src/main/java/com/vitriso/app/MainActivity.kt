@@ -440,7 +440,8 @@ class MainActivity : AppCompatActivity() {
         nameRow.orientation = LinearLayout.HORIZONTAL
         nameRow.gravity = Gravity.CENTER_VERTICAL
         tvTitle = TextView(this)
-        tvTitle.textSize = 16f
+        tvTitle.textSize = 26f
+        tvTitle.setTypeface(null, android.graphics.Typeface.BOLD)
         tvTitle.setTextColor(Color.parseColor("#2E7D32"))
         nameRow.addView(tvTitle, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         btnEdit = btn("Sửa tên", 1f) { editName() }
