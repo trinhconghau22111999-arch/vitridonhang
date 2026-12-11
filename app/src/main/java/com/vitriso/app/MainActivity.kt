@@ -106,6 +106,12 @@ class MainActivity : AppCompatActivity() {
     private var viewerFiles: List<File> = emptyList()
     private var viewerIndex = 0
     private val MAX_PHOTOS = 3
+
+    // Tự chọn điểm đã lưu khi đứng gần nó
+    private val NEAR_METERS = 30.0
+    private var autoPhone: String? = null
+    private var lastDrawn: Location? = null
+    private val watch by lazy { LocationWatch(this) { loc -> onWatchFix(loc) } }
     private var captureFor: String? = null
     private var captureFile: File? = null
     private lateinit var unsavedPage: LinearLayout
@@ -234,10 +240,12 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         map.onResume()
+        if (hasPerm()) watch.start()
         btnDefault.visibility = if (isDefaultForTel()) View.GONE else View.VISIBLE
     }
 
     override fun onPause() {
+        watch.stop()
         map.onPause()
         super.onPause()
     }
@@ -1142,9 +1150,9 @@ class MainActivity : AppCompatActivity() {
     private fun fmtDist(m: Double): String =
         if (m < 1000) "${m.toInt()} m" else String.format(Locale.US, "%.1f km", m / 1000.0)
 
-    private fun showPlace(p: Place, zoom: Double = zoomLevelFor(PIN_ZOOM_X)) {
+    private fun showPlace(p: Place, zoom: Double = zoomLevelFor(PIN_ZOOM_X), moveMap: Boolean = true) {
         selected = p
-        map.mapOrientation = 0f
+        if (moveMap) map.mapOrientation = 0f
         updatePlacePhoto(p)
         dirLine = null
         dirInfo = null
@@ -1152,10 +1160,40 @@ class MainActivity : AppCompatActivity() {
         rowTrack.visibility = View.VISIBLE
         updateTrackButton()
         btnDeliver.visibility = if (db.isMarked(p.phone, today())) View.VISIBLE else View.GONE
-        map.controller.setZoom(zoom)
-        map.controller.animateTo(GeoPoint(p.lat, p.lng))
+        if (moveMap) {
+            map.controller.setZoom(zoom)
+            map.controller.animateTo(GeoPoint(p.lat, p.lng))
+        }
         updateInfo()
         refreshMap()
+    }
+
+    /** Mỗi lần có vị trí mới: cập nhật khoảng cách và tự chọn điểm đã lưu nếu vừa vào vùng gần nó. */
+    private fun onWatchFix(loc: Location) {
+        if (loc.hasAccuracy() && loc.accuracy > 40f) return
+        curLoc = loc
+        autoSelectNearby(loc)
+        updateInfo()
+        val last = lastDrawn
+        if (last == null || last.distanceTo(loc) > 15f) {
+            lastDrawn = loc
+            refreshMap()
+        }
+    }
+
+    private fun autoSelectNearby(loc: Location) {
+        // Đang mở trang khác (số chưa lưu, chụp ảnh, xem ảnh) thì chưa đổi
+        if (unsavedPage.visibility == View.VISIBLE || photoPage.visibility == View.VISIBLE ||
+            photoViewer.visibility == View.VISIBLE
+        ) return
+        val nearest = db.allPlaces()
+            .map { it to Geo.haversine(loc.latitude, loc.longitude, it.lat, it.lng) }
+            .filter { it.second <= NEAR_METERS }
+            .minByOrNull { it.second }?.first
+        val phone = nearest?.phone
+        if (phone == autoPhone) return
+        autoPhone = phone
+        if (nearest != null) showPlace(nearest, moveMap = false)
     }
 
     private fun invalidateRoute() {

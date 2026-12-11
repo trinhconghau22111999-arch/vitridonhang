@@ -147,3 +147,34 @@ class GpsSession(
         }
     }
 }
+
+/** Theo dõi vị trí liên tục (khi app đang mở) để biết mình đang ở gần điểm nào. */
+class LocationWatch(private val ctx: Context, private val onFix: (Location) -> Unit) {
+    private val client by lazy { LocationServices.getFusedLocationProviderClient(ctx) }
+    private var cb: LocationCallback? = null
+
+    @SuppressLint("MissingPermission")
+    fun start() {
+        if (cb != null) return
+        val c = object : LocationCallback() {
+            override fun onLocationResult(r: LocationResult) {
+                val loc = r.lastLocation ?: return
+                onFix(loc)
+            }
+        }
+        val req = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 5000L)
+            .setMinUpdateIntervalMillis(2000L)
+            .build()
+        try {
+            client.requestLocationUpdates(req, c, Looper.getMainLooper())
+            cb = c
+        } catch (e: Exception) {
+            // không có Google Play Services: không theo dõi liên tục
+        }
+    }
+
+    fun stop() {
+        cb?.let { client.removeLocationUpdates(it) }
+        cb = null
+    }
+}
