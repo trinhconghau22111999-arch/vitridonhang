@@ -37,7 +37,7 @@ Không đổi keystore và ID này, nếu không APK mới sẽ không cài đè
 - Bôi chọn một số điện thoại ở bất kỳ app nào (trình duyệt, tin nhắn, ghi chú...) -> trên thanh công cụ
   chọn chữ bấm **Lưu vị trí** (có thể nằm trong dấu ba chấm) -> app mở ra.
   - Số mới: nhập tên vị trí, bấm Lưu (lưu vị trí GPS hiện tại, vĩnh viễn, mỗi số chỉ một lần).
-  - Số đã lưu: hiện bản đồ, khoảng cách tới bạn, nút **Chỉ đường**, **Sửa tên**, **Gọi**.
+  - Số đã lưu: hiện bản đồ, khoảng cách tới bạn, nút **Chỉ đường** (bản đồ tự xoay để bạn ở phía dưới, đích ở phía trên, phóng hết cỡ vẫn thấy cả hai điểm), **Sửa tên**, **Gọi**.
 - Cũng có thể nhập số ở ô tìm kiếm phía trên app.
 - Mỗi số được tìm trong ngày sẽ được đánh dấu **cam** cho hôm nay.
 - Nút **Tạo chuyến đi**: tính thứ tự đi qua tất cả điểm hôm nay sao cho tổng quãng đường ngắn nhất,
