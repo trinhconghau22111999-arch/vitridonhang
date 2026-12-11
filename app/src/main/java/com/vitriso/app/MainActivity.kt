@@ -145,11 +145,14 @@ class MainActivity : AppCompatActivity() {
     private val captureLauncher =
         registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
             val f = captureFile
-            if (ok && f != null && f.exists()) {
-                ivCapture.setImageBitmap(loadPhoto(f, 900))
+            val bmp = if (ok && f != null && f.exists()) loadPhoto(f, 900) else null
+            if (bmp != null) {
+                ivCapture.setImageBitmap(bmp)
                 btnSavePhoto.isEnabled = true
+            } else if (!ok) {
+                toast("Camera đã đóng mà chưa chụp. Bấm 📷 Chụp ảnh để thử lại.")
             } else {
-                toast("Chưa chụp được ảnh")
+                toast("Camera không ghi được ảnh vào bộ nhớ app. Báo lại để tôi sửa.")
             }
         }
 
@@ -936,7 +939,7 @@ class MainActivity : AppCompatActivity() {
             val uri = FileProvider.getUriForFile(this, "com.vitriso.app.files", f)
             captureLauncher.launch(uri)
         } catch (e: Exception) {
-            toast("Không mở được camera")
+            toast("Không mở được camera: ${e.message}")
         }
     }
 
