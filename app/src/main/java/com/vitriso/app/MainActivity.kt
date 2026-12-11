@@ -14,7 +14,6 @@ import android.location.LocationManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
-import android.provider.Settings
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -60,7 +59,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvInfo: TextView
     private lateinit var rowPlace: LinearLayout
     private lateinit var btnToggle: Button
-    private lateinit var btnA11y: Button
 
     private val io = Executors.newSingleThreadExecutor()
     private val markerPlaces = HashMap<Marker, Place>()
@@ -136,14 +134,6 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         map.onResume()
-        btnA11y.visibility = if (a11yEnabled()) View.GONE else View.VISIBLE
-    }
-
-    private fun a11yEnabled(): Boolean {
-        val enabled = Settings.Secure.getString(
-            contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-        ) ?: return false
-        return enabled.split(':').any { it.startsWith("$packageName/") }
     }
 
     override fun onPause() {
@@ -264,14 +254,6 @@ class MainActivity : AppCompatActivity() {
         rowPlace.addView(btn("Gọi", 0.7f) { callSelected() })
         rowPlace.addView(btnToggle)
         bottom.addView(rowPlace)
-
-        btnA11y = btn("Bật biểu tượng nổi khi chọn số điện thoại", 1f) {
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-        }
-        btnA11y.layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        )
-        bottom.addView(btnA11y)
 
         val rowMain = LinearLayout(this)
         rowMain.orientation = LinearLayout.HORIZONTAL

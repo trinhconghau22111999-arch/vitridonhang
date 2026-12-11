@@ -12,14 +12,6 @@ và tính tuyến đường **ngắn nhất** đi qua tất cả các điểm đ
 Thông tin app: ID `com.vitriso.app`, ký bằng `app/vitriso.keystore` (alias `vitriso`, mật khẩu `vitriso123`).
 Không đổi keystore và ID này, nếu không APK mới sẽ không cài đè được bản cũ.
 
-## Bật biểu tượng nổi khi chọn số điện thoại (làm một lần)
-1. Mở app, bấm nút **Bật biểu tượng nổi khi chọn số điện thoại** -> mở Cài đặt Hỗ trợ tiếp cận.
-2. Chọn **Vị Trí Số - biểu tượng nổi khi chọn số** -> bật.
-3. Máy Xiaomi/Android 13 trở lên có thể báo "cài đặt bị hạn chế": vào Cài đặt -> Ứng dụng -> Vị Trí Số
-   -> dấu ba chấm góc trên -> **Cho phép cài đặt bị hạn chế**, rồi bật lại ở bước 2.
-4. Từ giờ, bôi chọn một số điện thoại ở bất kỳ app nào, biểu tượng app hiện nổi ngay; bấm vào để mở app.
-   Biểu tượng kéo đi chỗ khác được và tự ẩn sau 15 giây.
-
 ## Độ chính xác vị trí
 - Khi lưu số mới, app dò GPS tới 25 giây (kết hợp Google Fused Location), tự chốt khi sai số <= 6 m,
   và lấy trung bình có trọng số các điểm tốt. Sai số chỉ dùng nội bộ, không hiện cho người dùng.
