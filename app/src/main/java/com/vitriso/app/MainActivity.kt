@@ -87,6 +87,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var map: MapView
     private lateinit var rotationOverlay: RotationGestureOverlay
     private lateinit var btnDefault: Button
+    private lateinit var btnSaveMap: Button
+    private val uiHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val dlTicker = object : Runnable {
+        override fun run() {
+            updateSaveMapButton()
+            if (TileDownloader.running) uiHandler.postDelayed(this, 1000)
+        }
+    }
     private lateinit var btnDeliver: Button
     private lateinit var btnDelivered: Button
     private lateinit var tvTitle: TextView
@@ -305,6 +313,7 @@ class MainActivity : AppCompatActivity() {
         // Đang dở trang "số chưa lưu" thì mở lại
         if (saveDlgPhone == null) unsavedPhone?.let { if (trackPhone == null) showUnsavedPage(it) }
         diagnoseOsm()
+        resumeOfflineJob()
         updateDeliveredButton()
         refreshMap()
         handleIntent(intent)
@@ -363,6 +372,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        uiHandler.removeCallbacks(dlTicker)
         io.shutdown()
         super.onDestroy()
     }
@@ -405,32 +415,72 @@ class MainActivity : AppCompatActivity() {
     private val osmSource: OnlineTileSourceBase =
         TplSource("OSM", 19, arrayOf("https://tile.openstreetmap.org/{z}/{x}/{y}.png"))
 
+    private val zMinOff = 12
+    private val zMaxOff = 16
+
+    private fun updateSaveMapButton() {
+        if (!::btnSaveMap.isInitialized) return
+        btnSaveMap.text = if (TileDownloader.running) {
+            val t = TileDownloader.total.coerceAtLeast(1)
+            "💾 Đang tải bản đồ ${TileDownloader.done * 100 / t}% (${TileDownloader.done}/${TileDownloader.total})"
+        } else "💾 Lưu bản đồ khu vực này vào máy"
+    }
+
+    private fun startOfflineJob(lat: Double, lon: Double, rKm: Int) {
+        val sp = getSharedPreferences("offline_map", MODE_PRIVATE)
+        sp.edit().putString("job", "$lat,$lon,$rKm").apply()
+        val ua = Configuration.getInstance().userAgentValue
+        TileDownloader.start(lat, lon, rKm, zMinOff, zMaxOff, osmSource, ua) { completed ->
+            // xong thì xóa việc dở; người dùng dừng cũng xóa; app bị tắt giữa chừng thì còn lại để tải tiếp
+            if (completed || !TileDownloader.running) sp.edit().remove("job").apply()
+            runOnUiThread {
+                updateSaveMapButton()
+                if (completed) toast("Đã tải xong bản đồ khu vực")
+            }
+        }
+        uiHandler.removeCallbacks(dlTicker)
+        uiHandler.post(dlTicker)
+    }
+
+    /** Mở app lại mà lần tải trước chưa xong thì tự tải tiếp (ô đã có sẽ được bỏ qua). */
+    private fun resumeOfflineJob() {
+        if (TileDownloader.running) { uiHandler.post(dlTicker); return }
+        val job = getSharedPreferences("offline_map", MODE_PRIVATE).getString("job", null) ?: return
+        val p = job.split(",")
+        if (p.size != 3) return
+        val lat = p[0].toDoubleOrNull() ?: return
+        val lon = p[1].toDoubleOrNull() ?: return
+        val r = p[2].toIntOrNull() ?: return
+        toast("Tiếp tục tải bản đồ đang dở")
+        startOfflineJob(lat, lon, r)
+    }
+
     /** Tải sẵn ô bản đồ quanh tâm màn hình vào máy để dùng khi mạng yếu / không có mạng. */
     private fun saveMapOffline(at: GeoPoint? = null, firstRun: Boolean = false) {
+        if (TileDownloader.running) {
+            val t = TileDownloader.total.coerceAtLeast(1)
+            AlertDialog.Builder(this)
+                .setTitle("Đang tải bản đồ ${TileDownloader.done * 100 / t}%")
+                .setMessage("${TileDownloader.done}/${TileDownloader.total} ô. ${TileDownloader.status}\n" +
+                    "App tải chậm, đúng giới hạn của OSM, tự chờ khi bị giới hạn và tải tiếp cho tới khi xong.")
+                .setPositiveButton("Đóng", null)
+                .setNegativeButton("Dừng tải") { _, _ -> TileDownloader.stop() }
+                .show()
+            return
+        }
         val c = map.mapCenter
         val center = at ?: GeoPoint(c.latitude, c.longitude)
-        val zMin = 12
-        val zMax = 16
         val radii = intArrayOf(3, 5, 10) // km
-        val cm = org.osmdroid.tileprovider.cachemanager.CacheManager(map)
-        fun box(rKm: Int): BoundingBox {
-            val m = rKm * 1000.0
-            return BoundingBox(
-                center.destinationPoint(m, 0.0).latitude,
-                center.destinationPoint(m, 90.0).longitude,
-                center.destinationPoint(m, 180.0).latitude,
-                center.destinationPoint(m, 270.0).longitude
-            )
-        }
         val labels = radii.map { r ->
-            val n = cm.possibleTilesInArea(box(r), zMin, zMax)
-            "Bán kính $r km  (~$n ô ảnh, khoảng ${n * 15 / 1024 + 1} MB)"
+            val n = TileDownloader.count(center.latitude, center.longitude, r, zMinOff, zMaxOff)
+            val mins = n * 1.2 / 60
+            "Bán kính $r km  (~$n ô ảnh, khoảng ${n * 15 / 1024 + 1} MB, ~${mins.toInt() + 1} phút)"
         }.toTypedArray()
         AlertDialog.Builder(this)
             .setTitle(if (firstRun) "Tải bản đồ quanh vị trí của bạn về máy?" else "Lưu bản đồ quanh giữa màn hình")
             .setItems(labels) { _, i ->
-                toast("Đang tải bản đồ, giữ app mở và có mạng đến khi xong")
-                cm.downloadAreaAsync(this, box(radii[i]), zMin, zMax)
+                toast("Đang tải chậm theo giới hạn OSM, cứ để app chạy, tắt app thì lần sau mở sẽ tự tải tiếp")
+                startOfflineJob(center.latitude, center.longitude, radii[i])
             }
             .setNegativeButton(if (firstRun) "Để sau" else "Hủy", null)
             .show()
@@ -659,7 +709,7 @@ class MainActivity : AppCompatActivity() {
         rowMain.addView(btn("Bàn phím", 1f) { startActivity(Intent(this, DialerActivity::class.java)) })
         bottom.addView(rowMain)
 
-        val btnSaveMap = btn("💾 Lưu bản đồ khu vực này vào máy", 1f) { saveMapOffline() }
+        btnSaveMap = btn("💾 Lưu bản đồ khu vực này vào máy", 1f) { saveMapOffline() }
         btnSaveMap.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         )
