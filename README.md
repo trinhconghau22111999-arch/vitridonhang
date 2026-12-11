@@ -27,8 +27,9 @@ Không đổi keystore và ID này, nếu không APK mới sẽ không cài đè
   - Số đã lưu: hiện bản đồ, khoảng cách tới bạn, nút **Chỉ đường**, **Sửa tên**, **Gọi**.
 - Cũng có thể nhập số ở ô tìm kiếm phía trên app.
 - Mỗi số được tìm trong ngày sẽ được đánh dấu **cam** cho hôm nay.
-- Nút **Thống kê tuyến đường**: tính thứ tự đi qua tất cả điểm hôm nay sao cho tổng quãng đường ngắn nhất,
-  bắt đầu từ vị trí hiện tại. Vẽ **đường đỏ** nối các điểm, nút đánh dấu đổi sang **xanh dương** kèm số thứ tự.
+- Nút **Tạo chuyến đi**: tính thứ tự đi qua tất cả điểm hôm nay sao cho tổng quãng đường ngắn nhất,
+  vị trí hiện tại đánh số **0**, các điểm kế tiếp đánh số 1, 2, 3... Vẽ **đường đỏ** có dấu ">" chỉ hướng đi, nút đánh dấu đổi sang **xanh dương** kèm số thứ tự.
+- Bản đồ xoay được bằng hai ngón tay.
 - Nút **Hôm nay** / **Tất cả**: xem danh sách điểm hôm nay / toàn bộ điểm đã lưu.
 
 ## Ghi chú kỹ thuật

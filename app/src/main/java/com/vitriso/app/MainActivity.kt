@@ -39,6 +39,7 @@ import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Polyline
+import org.osmdroid.views.overlay.gestures.RotationGestureOverlay
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -55,6 +56,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var db: Db
     private lateinit var map: MapView
+    private lateinit var rotationOverlay: RotationGestureOverlay
     private lateinit var etPhone: EditText
     private lateinit var tvInfo: TextView
     private lateinit var rowPlace: LinearLayout
@@ -67,7 +69,7 @@ class MainActivity : AppCompatActivity() {
     private var selected: Place? = null
     private var centered = false
 
-    // Kết quả thống kê tuyến đường (chỉ giữ trong bộ nhớ)
+    // Kết quả chuyến đi (chỉ giữ trong bộ nhớ)
     private var routeOrder: List<Place>? = null
     private var routeLegs: List<Double>? = null
     private var routeLine: List<LL>? = null
@@ -184,6 +186,9 @@ class MainActivity : AppCompatActivity() {
         map = MapView(this)
         map.setTileSource(TileSourceFactory.MAPNIK)
         map.setMultiTouchControls(true)
+        rotationOverlay = RotationGestureOverlay(map)
+        rotationOverlay.isEnabled = true
+        map.overlays.add(rotationOverlay)
         map.zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
         map.controller.setZoom(14.0)
         map.controller.setCenter(GeoPoint(10.0452, 105.7469))
@@ -257,7 +262,7 @@ class MainActivity : AppCompatActivity() {
 
         val rowMain = LinearLayout(this)
         rowMain.orientation = LinearLayout.HORIZONTAL
-        rowMain.addView(btn("Thống kê tuyến đường", 2f) { computeRoute() })
+        rowMain.addView(btn("Tạo chuyến đi", 2f) { computeRoute() })
         rowMain.addView(btn("Hôm nay", 1f) { showToday() })
         rowMain.addView(btn("Tất cả", 1f) { showAll() })
         bottom.addView(rowMain)
@@ -530,14 +535,16 @@ class MainActivity : AppCompatActivity() {
 
     private fun refreshMap() {
         map.overlays.clear()
+        map.overlays.add(rotationOverlay)
         markerPlaces.clear()
 
         routeLine?.let { pts ->
             val pl = Polyline()
             pl.setPoints(pts.map { GeoPoint(it.lat, it.lng) })
             pl.outlinePaint.color = red
-            pl.outlinePaint.strokeWidth = dp(4).toFloat()
+            pl.outlinePaint.strokeWidth = dp(5).toFloat()
             map.overlays.add(pl)
+            map.overlays.add(ArrowLineOverlay(pts.map { GeoPoint(it.lat, it.lng) }, resources.displayMetrics.density))
         }
         dirLine?.let { pts ->
             val pl = Polyline()
@@ -563,7 +570,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         curLoc?.let { l ->
-            addMarker(GeoPoint(l.latitude, l.longitude), green, "", null)
+            addMarker(GeoPoint(l.latitude, l.longitude), green, if (routeOrder != null) "0" else "", null)
         }
         map.invalidate()
     }
@@ -664,7 +671,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // ------------------------------------------------------------------ thống kê tuyến đường
+    // ------------------------------------------------------------------ tạo chuyến đi
 
     private fun computeRoute() {
         val pts = db.todayPlaces(today())
