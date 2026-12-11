@@ -1347,7 +1347,11 @@ class MainActivity : AppCompatActivity() {
         val minX = Math.pow(2.0, 3.0 - baseZoom)
         val maxX = Math.pow(2.0, map.maxZoomLevel - baseZoom)
         val f = x.coerceIn(minX, maxX)
+        // Đổi độ phóng nhưng giữ nguyên vùng bản đồ đang xem, không nhảy về vị trí khác
+        val c = map.mapCenter
+        val center = GeoPoint(c.latitude, c.longitude)
         map.controller.setZoom(baseZoom + Math.log(f) / Math.log(2.0))
+        map.controller.setCenter(center)
         updateZoomLabel()
     }
 
