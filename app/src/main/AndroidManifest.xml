@@ -37,5 +37,25 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- Hiện trong hộp chọn khi bấm nút gọi (biểu tượng điện thoại xanh) hoặc bấm vào số điện thoại -->
+        <activity-alias
+            android:name=".GoiSoAlias"
+            android:exported="true"
+            android:icon="@drawable/ic_launcher"
+            android:label="Vị Trí Số (lưu vị trí)"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.DIAL" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="tel" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="tel" />
+            </intent-filter>
+        </activity-alias>
+
     </application>
 </manifest>

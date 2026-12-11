@@ -13,6 +13,8 @@ Thông tin app: ID `com.vitriso.app`, ký bằng `app/vitriso.keystore` (alias `
 Không đổi keystore và ID này, nếu không APK mới sẽ không cài đè được bản cũ.
 
 ## Cách dùng
+- Bấm nút gọi (biểu tượng điện thoại xanh) hoặc bấm vào một số điện thoại ở bất kỳ app nào -> hộp chọn hiện ra
+  gồm app gọi và **Vị Trí Số (lưu vị trí)**. Chọn **Chỉ một lần** để lần sau vẫn được chọn lại.
 - Bôi chọn một số điện thoại ở bất kỳ app nào (trình duyệt, tin nhắn, ghi chú...) -> trên thanh công cụ
   chọn chữ bấm **Lưu vị trí** (có thể nằm trong dấu ba chấm) -> app mở ra.
   - Số mới: nhập tên vị trí, bấm Lưu (lưu vị trí GPS hiện tại, vĩnh viễn, mỗi số chỉ một lần).
