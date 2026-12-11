@@ -21,8 +21,8 @@ Không đổi keystore và ID này, nếu không APK mới sẽ không cài đè
    Biểu tượng kéo đi chỗ khác được và tự ẩn sau 15 giây.
 
 ## Độ chính xác vị trí
-- Khi lưu số mới, app dò GPS tới 25 giây (kết hợp Google Fused Location), hiện sai số trực tiếp,
-  tự chốt khi sai số <= 6 m, và lấy trung bình có trọng số các điểm tốt.
+- Khi lưu số mới, app dò GPS tới 25 giây (kết hợp Google Fused Location), tự chốt khi sai số <= 6 m,
+  và lấy trung bình có trọng số các điểm tốt. Sai số chỉ dùng nội bộ, không hiện cho người dùng.
 - Có thể bấm **Dùng ngay** nếu không muốn chờ. Đứng ngoài trời hoặc gần cửa sổ sẽ chính xác hơn.
 - Cần cấp quyền vị trí **chính xác** (không phải "gần đúng").
 

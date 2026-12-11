@@ -365,7 +365,7 @@ class MainActivity : AppCompatActivity() {
                 return@withPermission
             }
             val tv = TextView(this)
-            tv.text = "Đang dò GPS…\nĐứng ngoài trời hoặc gần cửa sổ sẽ chính xác hơn."
+            tv.text = "Đang dò GPS để lấy vị trí chính xác…\nĐứng ngoài trời hoặc gần cửa sổ sẽ chính xác hơn."
             tv.textSize = 16f
             tv.setPadding(dp(24), dp(16), dp(24), dp(8))
             var session: GpsSession? = null
@@ -379,10 +379,7 @@ class MainActivity : AppCompatActivity() {
                     cb(null)
                 }
                 .create()
-            session = GpsSession(this, 25000L, 6f, { best ->
-                tv.text = "Sai số hiện tại: ±${best.accuracy.toInt()} m\n" +
-                    "Đang cải thiện, tự chốt khi ≤ 6 m hoặc sau tối đa 25 giây."
-            }, { loc ->
+            session = GpsSession(this, 25000L, 6f, { }, { loc ->
                 if (dialog.isShowing) dialog.dismiss()
                 if (loc != null) curLoc = loc
                 cb(loc)
@@ -434,7 +431,7 @@ class MainActivity : AppCompatActivity() {
         box.setPadding(dp(20), dp(8), dp(20), 0)
         box.addView(et)
         AlertDialog.Builder(this)
-            .setTitle("Lưu vị trí cho $phone (sai số ±${loc.accuracy.toInt()} m)")
+            .setTitle("Lưu vị trí cho $phone")
             .setView(box)
             .setPositiveButton("Lưu") { _, _ ->
                 val name = et.text.toString().trim().ifEmpty { phone }
@@ -483,9 +480,6 @@ class MainActivity : AppCompatActivity() {
             if (l != null) {
                 val d = Geo.haversine(l.latitude, l.longitude, p.lat, p.lng)
                 sb.append("Cách bạn ").append(fmtDist(d)).append(" (đường chim bay)\n")
-                if (l.hasAccuracy()) {
-                    sb.append("Vị trí của bạn: sai số ±").append(l.accuracy.toInt()).append(" m\n")
-                }
             } else {
                 sb.append("Chưa có vị trí hiện tại của bạn\n")
             }
