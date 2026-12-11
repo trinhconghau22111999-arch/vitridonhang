@@ -73,6 +73,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var map: MapView
     private lateinit var rotationOverlay: RotationGestureOverlay
     private lateinit var btnDefault: Button
+    private lateinit var btnDeliver: Button
     private lateinit var ivPhoto: ImageView
     private lateinit var tvNoPhoto: TextView
     private lateinit var photoBox: FrameLayout
@@ -98,12 +99,8 @@ class MainActivity : AppCompatActivity() {
     private var selected: Place? = null
     private var centered = false
 
-    // Kết quả chuyến đi (chỉ giữ trong bộ nhớ)
-    private var routeOrder: List<Place>? = null
-    private var routeLegs: List<Double>? = null
+    // Đường đi đang vẽ trên bản đồ (thứ tự các điểm được lưu riêng, xem savedPhones)
     private var routeLine: List<LL>? = null
-    private var routeTotal = 0.0
-    private var routeByRoad = false
 
     // Chụp ảnh cho trang chụp của vị trí chưa có ảnh
     private val captureLauncher =
@@ -306,9 +303,18 @@ class MainActivity : AppCompatActivity() {
         )
         bottom.addView(btnDefault)
 
+        btnDeliver = btn("✔ Đã giao", 1f) { deliverSelected() }
+        btnDeliver.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        btnDeliver.visibility = View.GONE
+        bottom.addView(btnDeliver)
+
         val rowMain = LinearLayout(this)
         rowMain.orientation = LinearLayout.HORIZONTAL
-        rowMain.addView(btn("Tạo chuyến đi", 2f) { computeRoute() })
+        val bRoute = btn("Tạo chuyến đi", 2f) { computeRoute() }
+        bRoute.setOnLongClickListener { confirmRecomputeRoute(); true }
+        rowMain.addView(bRoute)
         rowMain.addView(btn("Tất cả", 1f) { showAll() })
         rowMain.addView(btn("Bàn phím", 1f) { startActivity(Intent(this, DialerActivity::class.java)) })
         bottom.addView(rowMain)
@@ -770,35 +776,14 @@ class MainActivity : AppCompatActivity() {
         selected = p
         map.mapOrientation = 0f
         updatePlacePhoto(p)
+        btnDeliver.visibility = if (db.isMarked(p.phone, today())) View.VISIBLE else View.GONE
         map.controller.setZoom(zoom)
         map.controller.animateTo(GeoPoint(p.lat, p.lng))
         refreshMap()
     }
 
     private fun invalidateRoute() {
-        routeOrder = null
-        routeLegs = null
         routeLine = null
-    }
-
-    private fun dot(color: Int, label: String): Bitmap {
-        val s = dp(34)
-        val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp)
-        val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        p.color = Color.WHITE
-        c.drawCircle(s / 2f, s / 2f, s / 2f, p)
-        p.color = color
-        c.drawCircle(s / 2f, s / 2f, s / 2f - dp(3), p)
-        if (label.isNotEmpty()) {
-            p.color = Color.WHITE
-            p.textSize = dp(15).toFloat()
-            p.textAlign = Paint.Align.CENTER
-            p.isFakeBoldText = true
-            val y = s / 2f - (p.descent() + p.ascent()) / 2f
-            c.drawText(label, s / 2f, y, p)
-        }
-        return bmp
     }
 
     private fun addMarker(pos: GeoPoint, color: Int, label: String, place: Place?) {
@@ -832,10 +817,10 @@ class MainActivity : AppCompatActivity() {
             map.overlays.add(pl)
             map.overlays.add(ArrowLineOverlay(pts.map { GeoPoint(it.lat, it.lng) }, resources.displayMetrics.density))
         }
-        val order = routeOrder
         val todayList = db.todayPlaces(today())
+        val route = savedRoute(todayList)
         for (p in todayList) {
-            val idx = order?.indexOfFirst { it.phone == p.phone } ?: -1
+            val idx = route.indexOfFirst { it.phone == p.phone }
             if (idx >= 0) {
                 addMarker(GeoPoint(p.lat, p.lng), blue, (idx + 1).toString(), p)
             } else {
@@ -848,7 +833,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         curLoc?.let { l ->
-            addMarker(GeoPoint(l.latitude, l.longitude), green, if (routeOrder != null) "0" else "", null)
+            addMarker(GeoPoint(l.latitude, l.longitude), green, if (route.isNotEmpty()) "0" else "", null)
         }
         map.invalidate()
     }
@@ -979,7 +964,79 @@ class MainActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------ tạo chuyến đi
 
-    private fun computeRoute() {
+    private fun routePrefs() = getSharedPreferences("route", MODE_PRIVATE)
+
+    /** Thứ tự các số của chuyến đi hôm nay, lưu lại để tạo lại chuyến không bị đổi thứ tự. */
+    private fun savedPhones(): List<String> =
+        routePrefs().getString("order_" + today(), "")!!.split("\n").filter { it.isNotBlank() }
+
+    private fun saveOrder(phones: List<String>) {
+        routePrefs().edit().putString("order_" + today(), phones.joinToString("\n")).apply()
+    }
+
+    /** Các điểm còn lại của chuyến hôm nay, đúng thứ tự đã định. */
+    private fun savedRoute(todayList: List<Place>): List<Place> =
+        savedPhones().mapNotNull { ph -> todayList.firstOrNull { it.phone == ph } }
+
+    /** Chèn các điểm mới vào chuỗi đã có, mỗi điểm vào chỗ làm tăng quãng đường ít nhất. */
+    private fun insertNew(d: Array<DoubleArray>, base: List<Int>, newIdx: List<Int>): List<Int> {
+        val seq = base.toMutableList()
+        for (x in newIdx) {
+            var bestPos = seq.size
+            var bestDelta = Double.MAX_VALUE
+            for (pos in 0..seq.size) {
+                val prev = if (pos == 0) 0 else seq[pos - 1] + 1
+                val delta = if (pos == seq.size) {
+                    d[prev][x + 1]
+                } else {
+                    d[prev][x + 1] + d[x + 1][seq[pos] + 1] - d[prev][seq[pos] + 1]
+                }
+                if (delta < bestDelta) {
+                    bestDelta = delta
+                    bestPos = pos
+                }
+            }
+            seq.add(bestPos, x)
+        }
+        return seq
+    }
+
+    private fun confirmRecomputeRoute() {
+        AlertDialog.Builder(this)
+            .setTitle("Tính lại thứ tự?")
+            .setMessage("Thứ tự các điểm hiện tại sẽ được thay bằng thứ tự ngắn nhất mới.")
+            .setPositiveButton("Tính lại") { _, _ -> computeRoute(force = true) }
+            .setNegativeButton("Hủy", null)
+            .show()
+    }
+
+    /** Đã giao xong một điểm: bỏ khỏi chuyến hôm nay, các điểm còn lại giữ nguyên thứ tự. */
+    private fun deliverSelected() {
+        val p = selected ?: return
+        AlertDialog.Builder(this)
+            .setTitle("Đã giao xong?")
+            .setMessage("Bỏ \"${p.name}\" khỏi chuyến đi hôm nay. Các điểm còn lại giữ nguyên thứ tự.")
+            .setPositiveButton("Đã giao") { _, _ ->
+                db.unmarkVisit(p.phone, today())
+                saveOrder(savedPhones().filter { it != p.phone })
+                btnDeliver.visibility = View.GONE
+                routeLine = null
+                refreshMap()
+                if (db.todayPlaces(today()).isEmpty()) {
+                    toast("Đã giao hết các điểm hôm nay")
+                } else {
+                    computeRoute()
+                }
+            }
+            .setNegativeButton("Hủy", null)
+            .show()
+    }
+
+    /**
+     * Tạo chuyến đi. Nếu đã có chuyến hôm nay thì giữ nguyên thứ tự các điểm còn lại,
+     * điểm mới chèn vào chỗ hợp lý. force = true thì tối ưu lại toàn bộ từ vị trí hiện tại.
+     */
+    private fun computeRoute(force: Boolean = false) {
         val pts = db.todayPlaces(today())
         if (pts.isEmpty()) {
             toast("Hôm nay chưa đánh dấu vị trí nào")
@@ -1000,16 +1057,15 @@ class MainActivity : AppCompatActivity() {
                     DoubleArray(nodes.size) { j -> Geo.haversine(nodes[i], nodes[j]) }
                 }
 
-                val idx = Tsp.solve(d)
-                val ordered = idx.map { pts[it] }
-                val legs = ArrayList<Double>()
-                var prev = 0
-                var total = 0.0
-                for (k in idx) {
-                    legs.add(d[prev][k + 1])
-                    total += d[prev][k + 1]
-                    prev = k + 1
+                val kept: List<Int> = if (force) emptyList() else
+                    savedPhones().mapNotNull { ph -> pts.indexOfFirst { it.phone == ph }.takeIf { it >= 0 } }
+                val seq: List<Int> = if (kept.isEmpty()) {
+                    Tsp.solve(d).toList()
+                } else {
+                    insertNew(d, kept, pts.indices.filter { it !in kept })
                 }
+                val ordered = seq.map { pts[it] }
+                saveOrder(ordered.map { it.phone })
 
                 val wp = ArrayList<LL>()
                 wp.add(nodes[0])
@@ -1017,11 +1073,7 @@ class MainActivity : AppCompatActivity() {
                 val rr = Osrm.route(wp)
 
                 runOnUiThread {
-                    routeOrder = ordered
-                    routeLegs = legs
                     routeLine = rr?.points ?: wp
-                    routeTotal = rr?.meters ?: total
-                    routeByRoad = (road != null && rr != null)
                     refreshMap()
                     val all = ArrayList<GeoPoint>()
                     routeLine?.forEach { all.add(GeoPoint(it.lat, it.lng)) }
