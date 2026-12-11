@@ -323,6 +323,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
 
+    private fun topBtnLp() =
+        LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(34)).apply {
+            marginStart = dp(2)
+            marginEnd = dp(2)
+        }
+
     private fun btn(text: String, weight: Float, onClick: () -> Unit): Button {
         val b = Button(this)
         b.text = text
@@ -368,10 +374,10 @@ class MainActivity : AppCompatActivity() {
         btnUpdate.textSize = 12f
         btnUpdate.isAllCaps = false
         btnUpdate.setOnClickListener { checkUpdate() }
-        top.addView(btnUpdate)
+        top.addView(btnUpdate, topBtnLp())
 
         etPhone = EditText(this)
-        etPhone.hint = "Nhập số điện thoại để tìm / lưu"
+        etPhone.hint = "Nhập số điện thoại"
         etPhone.inputType = InputType.TYPE_CLASS_PHONE
         etPhone.setSingleLine(true)
         etPhone.imeOptions = EditorInfo.IME_ACTION_SEARCH
@@ -389,11 +395,19 @@ class MainActivity : AppCompatActivity() {
         bQr.isAllCaps = false
         bQr.minWidth = 0
         bQr.setOnClickListener { launchFindScan() }
-        top.addView(bQr)
+        top.addView(bQr, topBtnLp())
         val bFind = Button(this)
         bFind.text = "Tìm"
         bFind.setOnClickListener { handleText(etPhone.text.toString()) }
-        top.addView(bFind)
+        top.addView(bFind, topBtnLp())
+        for (x in listOf(btnUpdate, bQr, bFind)) {
+            x.textSize = 11f
+            x.minWidth = 0
+            x.minimumWidth = 0
+            x.minHeight = 0
+            x.minimumHeight = 0
+            x.setPadding(dp(6), 0, dp(6), 0)
+        }
         root.addView(
             top,
             FrameLayout.LayoutParams(
