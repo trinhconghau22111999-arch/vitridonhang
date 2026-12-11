@@ -297,6 +297,38 @@ class MainActivity : AppCompatActivity() {
             )
         )
 
+        // Nút phóng to / thu nhỏ bản đồ
+        val zoomBox = LinearLayout(this)
+        zoomBox.orientation = LinearLayout.VERTICAL
+        fun zoomBtn(label: String, onClick: () -> Unit): Button {
+            val b = Button(this)
+            b.text = label
+            b.textSize = 24f
+            b.isAllCaps = false
+            b.setPadding(0, 0, 0, 0)
+            b.minWidth = 0
+            b.minHeight = 0
+            b.elevation = dp(6).toFloat()
+            b.setOnClickListener { onClick() }
+            val lp = LinearLayout.LayoutParams(dp(52), dp(52))
+            lp.bottomMargin = dp(8)
+            b.layoutParams = lp
+            return b
+        }
+        zoomBox.addView(zoomBtn("+") { map.controller.zoomIn() })
+        zoomBox.addView(zoomBtn("\u2212") { map.controller.zoomOut() })
+        root.addView(
+            zoomBox,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.END
+            ).also {
+                it.topMargin = dp(90)
+                it.rightMargin = dp(10)
+            }
+        )
+
         setContentView(root)
         updateInfo()
     }

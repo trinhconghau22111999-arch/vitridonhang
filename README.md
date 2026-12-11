@@ -34,7 +34,7 @@ Không đổi keystore và ID này, nếu không APK mới sẽ không cài đè
 - Mỗi số được tìm trong ngày sẽ được đánh dấu **cam** cho hôm nay.
 - Nút **Tạo chuyến đi**: tính thứ tự đi qua tất cả điểm hôm nay sao cho tổng quãng đường ngắn nhất,
   vị trí hiện tại đánh số **0**, các điểm kế tiếp đánh số 1, 2, 3... Vẽ **đường đỏ** có dấu ">" chỉ hướng đi, nút đánh dấu đổi sang **xanh dương** kèm số thứ tự.
-- Bản đồ xoay được bằng hai ngón tay.
+- Bản đồ xoay được bằng hai ngón tay; có nút **+** / **−** bên phải để phóng to, thu nhỏ.
 - Nút **Tất cả**: xem danh sách toàn bộ điểm đã lưu.
 
 ## Ghi chú kỹ thuật
