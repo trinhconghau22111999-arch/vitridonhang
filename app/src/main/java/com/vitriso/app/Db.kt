@@ -5,38 +5,48 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
-data class Place(val phone: String, val name: String, val lat: Double, val lng: Double)
+data class Place(
+    val phone: String,
+    val name: String,
+    val lat: Double,
+    val lng: Double,
+    val photo: String? = null
+)
 
 /**
  * places: lưu vĩnh viễn, mỗi số điện thoại chỉ một dòng.
  * visits: các ngày mà số đó được tra cứu (dùng để đánh dấu theo ngày).
  */
-class Db(ctx: Context) : SQLiteOpenHelper(ctx, "vitriso.db", null, 1) {
+class Db(ctx: Context) : SQLiteOpenHelper(ctx, "vitriso.db", null, 2) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE places(phone TEXT PRIMARY KEY, name TEXT NOT NULL, " +
-                "lat REAL NOT NULL, lng REAL NOT NULL, created INTEGER NOT NULL)"
+                "lat REAL NOT NULL, lng REAL NOT NULL, created INTEGER NOT NULL, photo TEXT)"
         )
         db.execSQL(
             "CREATE TABLE visits(phone TEXT NOT NULL, day TEXT NOT NULL, PRIMARY KEY(phone, day))"
         )
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE places ADD COLUMN photo TEXT")
+        }
+    }
 
     private fun readPlaces(sql: String, args: Array<String>): List<Place> {
         val out = ArrayList<Place>()
         readableDatabase.rawQuery(sql, args).use { c ->
             while (c.moveToNext()) {
-                out.add(Place(c.getString(0), c.getString(1), c.getDouble(2), c.getDouble(3)))
+                out.add(Place(c.getString(0), c.getString(1), c.getDouble(2), c.getDouble(3), c.getString(4)))
             }
         }
         return out
     }
 
     fun getPlace(phone: String): Place? =
-        readPlaces("SELECT phone,name,lat,lng FROM places WHERE phone=?", arrayOf(phone)).firstOrNull()
+        readPlaces("SELECT phone,name,lat,lng,photo FROM places WHERE phone=?", arrayOf(phone)).firstOrNull()
 
     /** Trả về false nếu số đã tồn tại (không ghi đè). */
     fun insertPlace(p: Place): Boolean {
@@ -46,6 +56,7 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "vitriso.db", null, 1) {
         cv.put("lat", p.lat)
         cv.put("lng", p.lng)
         cv.put("created", System.currentTimeMillis())
+        cv.put("photo", p.photo)
         return writableDatabase.insertWithOnConflict("places", null, cv, SQLiteDatabase.CONFLICT_IGNORE) != -1L
     }
 
@@ -74,12 +85,12 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "vitriso.db", null, 1) {
     }
 
     fun todayPlaces(day: String): List<Place> = readPlaces(
-        "SELECT p.phone,p.name,p.lat,p.lng FROM places p JOIN visits v ON v.phone=p.phone " +
+        "SELECT p.phone,p.name,p.lat,p.lng,p.photo FROM places p JOIN visits v ON v.phone=p.phone " +
             "WHERE v.day=? ORDER BY v.rowid",
         arrayOf(day)
     )
 
     fun allPlaces(): List<Place> = readPlaces(
-        "SELECT phone,name,lat,lng FROM places ORDER BY name COLLATE NOCASE", emptyArray()
+        "SELECT phone,name,lat,lng,photo FROM places ORDER BY name COLLATE NOCASE", emptyArray()
     )
 }

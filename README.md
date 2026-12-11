@@ -25,6 +25,12 @@ Không đổi keystore và ID này, nếu không APK mới sẽ không cài đè
 - Bấm vào số điện thoại ở bất kỳ app nào sẽ vào thẳng Vị Trí Số. Nút **Gọi** trong app gọi qua hệ thống.
 - Muốn đổi lại: Cài đặt > Ứng dụng > Ứng dụng mặc định > Ứng dụng điện thoại.
 
+## Khi bấm vào một số điện thoại
+- Số **đã lưu vị trí**: vào thẳng trang bản đồ hiện vị trí của số đó và khoảng cách tới bạn.
+- Số **chưa lưu**: hiện trang riêng với hai nút: **Lưu vị trí** và **Gọi** (gọi luôn, không cần lưu).
+- Bấm **Lưu vị trí**: dò GPS chính xác, nhập tên, có nút **Chụp ảnh** để chụp một tấm ảnh gắn với vị trí.
+  Ảnh hiện ở bảng thông tin của số đó, bấm vào ảnh để xem lớn.
+
 ## Cách dùng
 - Bấm nút gọi (biểu tượng điện thoại xanh) hoặc bấm vào một số điện thoại ở bất kỳ app nào -> hộp chọn hiện ra
   gồm app gọi và **Vị Trí Số (lưu vị trí)**. Chọn **Chỉ một lần** để lần sau vẫn được chọn lại.

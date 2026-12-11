@@ -8,6 +8,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -28,6 +31,7 @@ import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -36,6 +40,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.location.LocationManagerCompat
 import kotlin.math.max
 import org.osmdroid.config.Configuration
@@ -68,6 +73,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvInfo: TextView
     private lateinit var rowPlace: LinearLayout
     private lateinit var btnDefault: Button
+    private lateinit var ivPhoto: ImageView
+    private lateinit var unsavedPage: LinearLayout
+    private lateinit var tvUnsavedNum: TextView
+    private var unsavedPhone: String? = null
+    private var savePhotoView: ImageView? = null
+    private var savePhotoFile: File? = null
     private lateinit var topPanel: View
     private lateinit var bottomPanel: View
 
@@ -90,6 +101,19 @@ class MainActivity : AppCompatActivity() {
     private var dirInfo: String? = null
 
     private val pendingPerm = ArrayList<(Boolean) -> Unit>()
+
+    private val takePhotoLauncher =
+        registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+            val f = savePhotoFile
+            if (ok && f != null && f.exists()) {
+                savePhotoView?.let {
+                    it.setImageBitmap(loadPhoto(f, 600))
+                    it.visibility = View.VISIBLE
+                }
+            } else {
+                f?.delete()
+            }
+        }
 
     private var pendingCall: String? = null
     private val callPermLauncher =
@@ -262,6 +286,14 @@ class MainActivity : AppCompatActivity() {
         bottom.setPadding(dp(10), dp(8), dp(10), dp(6))
         bottom.elevation = dp(8).toFloat()
 
+        ivPhoto = ImageView(this)
+        ivPhoto.scaleType = ImageView.ScaleType.CENTER_CROP
+        ivPhoto.visibility = View.GONE
+        ivPhoto.setOnClickListener { showBigPhoto() }
+        val lpPhoto = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(100))
+        lpPhoto.bottomMargin = dp(6)
+        bottom.addView(ivPhoto, lpPhoto)
+
         tvInfo = TextView(this)
         tvInfo.textSize = 14f
         tvInfo.setTextColor(Color.BLACK)
@@ -332,6 +364,61 @@ class MainActivity : AppCompatActivity() {
                 it.topMargin = dp(90)
                 it.rightMargin = dp(10)
             }
+        )
+
+        // Trang cho số chưa lưu vị trí
+        unsavedPage = LinearLayout(this)
+        unsavedPage.orientation = LinearLayout.VERTICAL
+        unsavedPage.gravity = Gravity.CENTER_HORIZONTAL
+        unsavedPage.setBackgroundColor(Color.WHITE)
+        unsavedPage.setPadding(dp(24), dp(80), dp(24), dp(24))
+        unsavedPage.visibility = View.GONE
+        unsavedPage.isClickable = true
+        val tvT = TextView(this)
+        tvT.text = "Số này chưa lưu vị trí"
+        tvT.textSize = 18f
+        tvT.setTextColor(Color.GRAY)
+        tvT.gravity = Gravity.CENTER
+        unsavedPage.addView(tvT)
+        tvUnsavedNum = TextView(this)
+        tvUnsavedNum.textSize = 34f
+        tvUnsavedNum.setTextColor(Color.BLACK)
+        tvUnsavedNum.gravity = Gravity.CENTER
+        tvUnsavedNum.setPadding(0, dp(12), 0, dp(40))
+        unsavedPage.addView(tvUnsavedNum)
+        fun bigBtn(label: String, color: Int, onClick: () -> Unit): Button {
+            val b = Button(this)
+            b.text = label
+            b.textSize = 20f
+            b.isAllCaps = false
+            b.setTextColor(Color.WHITE)
+            b.setBackgroundColor(color)
+            b.setOnClickListener { onClick() }
+            val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(64))
+            lp.bottomMargin = dp(14)
+            b.layoutParams = lp
+            return b
+        }
+        unsavedPage.addView(bigBtn("Lưu vị trí", Color.parseColor("#1565C0")) {
+            val n = unsavedPhone
+            hideUnsavedPage()
+            if (n != null) startSaveFlow(n)
+        })
+        unsavedPage.addView(bigBtn("Gọi", Color.parseColor("#2E7D32")) {
+            val n = unsavedPhone
+            hideUnsavedPage()
+            if (n != null) callNumber(n)
+        })
+        val bClose = Button(this)
+        bClose.text = "Đóng"
+        bClose.isAllCaps = false
+        bClose.setOnClickListener { hideUnsavedPage() }
+        unsavedPage.addView(bClose)
+        root.addView(
+            unsavedPage,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+            )
         )
 
         setContentView(root)
@@ -458,29 +545,144 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         } else {
-            getPreciseLocation { loc ->
-                if (loc == null) {
-                    toast("Chưa lấy được vị trí. Hãy bật GPS rồi thử lại.")
-                } else {
-                    askNameAndSave(phone, loc)
-                }
+            showUnsavedPage(phone)
+        }
+    }
+
+    private fun showUnsavedPage(phone: String) {
+        unsavedPhone = phone
+        tvUnsavedNum.text = phone
+        unsavedPage.visibility = View.VISIBLE
+    }
+
+    private fun hideUnsavedPage() {
+        unsavedPage.visibility = View.GONE
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (unsavedPage.visibility == View.VISIBLE) {
+            hideUnsavedPage()
+        } else {
+            @Suppress("DEPRECATION")
+            super.onBackPressed()
+        }
+    }
+
+    private fun startSaveFlow(phone: String) {
+        getPreciseLocation { loc ->
+            if (loc == null) {
+                toast("Chưa lấy được vị trí. Hãy bật GPS rồi thử lại.")
+            } else {
+                askNameAndSave(phone, loc)
             }
         }
+    }
+
+    // ------------------------------------------------------------------ ảnh
+
+    private fun photoFile(phone: String): File {
+        val dir = File(filesDir, "photos")
+        dir.mkdirs()
+        return File(dir, "$phone.jpg")
+    }
+
+    /** Đọc ảnh đã thu nhỏ và xoay đúng chiều. */
+    private fun loadPhoto(f: File, maxPx: Int): Bitmap? {
+        return try {
+            val o = BitmapFactory.Options()
+            o.inJustDecodeBounds = true
+            BitmapFactory.decodeFile(f.path, o)
+            var sample = 1
+            while (o.outWidth / sample > maxPx * 2 || o.outHeight / sample > maxPx * 2) sample *= 2
+            val o2 = BitmapFactory.Options()
+            o2.inSampleSize = sample
+            val bmp = BitmapFactory.decodeFile(f.path, o2) ?: return null
+            val rot = when (
+                ExifInterface(f.path).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL
+                )
+            ) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                else -> 0f
+            }
+            if (rot == 0f) bmp else {
+                val m = Matrix()
+                m.postRotate(rot)
+                Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun updatePlacePhoto(p: Place) {
+        val f = p.photo?.let { File(File(filesDir, "photos"), it) }
+        if (f != null && f.exists()) {
+            val bmp = loadPhoto(f, 500)
+            if (bmp != null) {
+                ivPhoto.setImageBitmap(bmp)
+                ivPhoto.visibility = View.VISIBLE
+                return
+            }
+        }
+        ivPhoto.setImageDrawable(null)
+        ivPhoto.visibility = View.GONE
+    }
+
+    private fun showBigPhoto() {
+        val p = selected ?: return
+        val f = p.photo?.let { File(File(filesDir, "photos"), it) } ?: return
+        val bmp = loadPhoto(f, 1400) ?: return
+        val iv = ImageView(this)
+        iv.setImageBitmap(bmp)
+        iv.adjustViewBounds = true
+        AlertDialog.Builder(this)
+            .setTitle(p.name)
+            .setView(iv)
+            .setPositiveButton("Đóng", null)
+            .show()
     }
 
     private fun askNameAndSave(phone: String, loc: Location) {
         val et = EditText(this)
         et.hint = "Tên vị trí (vd: Tiệm tạp hóa Bà Sáu)"
         et.setSingleLine(true)
-        val box = FrameLayout(this)
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
         box.setPadding(dp(20), dp(8), dp(20), 0)
         box.addView(et)
+
+        val file = photoFile(phone)
+        file.delete()
+        savePhotoFile = file
+        val iv = ImageView(this)
+        iv.scaleType = ImageView.ScaleType.CENTER_CROP
+        iv.visibility = View.GONE
+        savePhotoView = iv
+        val bPhoto = Button(this)
+        bPhoto.text = "📷 Chụp ảnh"
+        bPhoto.isAllCaps = false
+        bPhoto.setOnClickListener {
+            try {
+                val uri = FileProvider.getUriForFile(this, "com.vitriso.app.files", file)
+                takePhotoLauncher.launch(uri)
+            } catch (e: Exception) {
+                toast("Không mở được camera")
+            }
+        }
+        box.addView(bPhoto)
+        box.addView(iv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(180)))
+
         AlertDialog.Builder(this)
             .setTitle("Lưu vị trí cho $phone")
             .setView(box)
             .setPositiveButton("Lưu") { _, _ ->
                 val name = et.text.toString().trim().ifEmpty { phone }
-                val p = Place(phone, name, loc.latitude, loc.longitude)
+                val photo = if (file.exists()) file.name else null
+                val p = Place(phone, name, loc.latitude, loc.longitude, photo)
                 if (db.insertPlace(p)) {
                     db.markVisit(phone, today())
                     invalidateRoute()
@@ -490,7 +692,7 @@ class MainActivity : AppCompatActivity() {
                     db.getPlace(phone)?.let { showPlace(it) }
                 }
             }
-            .setNegativeButton("Hủy", null)
+            .setNegativeButton("Hủy") { _, _ -> file.delete() }
             .show()
     }
 
@@ -506,6 +708,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showPlace(p: Place) {
         selected = p
+        updatePlacePhoto(p)
         dirLine = null
         dirInfo = null
         rowPlace.visibility = View.VISIBLE
@@ -636,12 +839,16 @@ class MainActivity : AppCompatActivity() {
 
     private fun callSelected() {
         val p = selected ?: return
+        callNumber(p.phone)
+    }
+
+    private fun callNumber(num: String) {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) ==
             PackageManager.PERMISSION_GRANTED
         ) {
-            placeCall(p.phone)
+            placeCall(num)
         } else {
-            pendingCall = p.phone
+            pendingCall = num
             callPermLauncher.launch(Manifest.permission.CALL_PHONE)
         }
     }
