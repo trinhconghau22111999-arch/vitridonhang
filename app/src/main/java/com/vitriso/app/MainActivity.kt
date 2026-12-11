@@ -63,7 +63,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var etPhone: EditText
     private lateinit var tvInfo: TextView
     private lateinit var rowPlace: LinearLayout
-    private lateinit var btnToggle: Button
     private lateinit var btnDefault: Button
     private lateinit var topPanel: View
     private lateinit var bottomPanel: View
@@ -272,11 +271,9 @@ class MainActivity : AppCompatActivity() {
         rowPlace = LinearLayout(this)
         rowPlace.orientation = LinearLayout.HORIZONTAL
         rowPlace.visibility = View.GONE
-        btnToggle = btn("Thêm hôm nay", 1.2f) { toggleToday() }
         rowPlace.addView(btn("Chỉ đường", 1f) { directions() })
         rowPlace.addView(btn("Sửa tên", 1f) { editName() })
         rowPlace.addView(btn("Gọi", 0.7f) { callSelected() })
-        rowPlace.addView(btnToggle)
         bottom.addView(rowPlace)
 
         btnDefault = btn("Đặt làm app gọi mặc định (bấm số là vào app)", 1f) { setAsDefault() }
@@ -288,7 +285,6 @@ class MainActivity : AppCompatActivity() {
         val rowMain = LinearLayout(this)
         rowMain.orientation = LinearLayout.HORIZONTAL
         rowMain.addView(btn("Tạo chuyến đi", 2f) { computeRoute() })
-        rowMain.addView(btn("Hôm nay", 1f) { showToday() })
         rowMain.addView(btn("Tất cả", 1f) { showAll() })
         bottom.addView(rowMain)
 
@@ -476,7 +472,6 @@ class MainActivity : AppCompatActivity() {
         dirLine = null
         dirInfo = null
         rowPlace.visibility = View.VISIBLE
-        btnToggle.text = if (db.isMarked(p.phone, today())) "Bỏ khỏi hôm nay" else "Thêm hôm nay"
         map.controller.setZoom(16.0)
         map.controller.animateTo(GeoPoint(p.lat, p.lng))
         updateInfo()
@@ -602,17 +597,6 @@ class MainActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------ các nút
 
-    private fun toggleToday() {
-        val p = selected ?: return
-        if (db.isMarked(p.phone, today())) {
-            db.unmarkVisit(p.phone, today())
-        } else {
-            db.markVisit(p.phone, today())
-        }
-        invalidateRoute()
-        showPlace(p)
-    }
-
     private fun callSelected() {
         val p = selected ?: return
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) ==
@@ -732,15 +716,6 @@ class MainActivity : AppCompatActivity() {
             }
             .setNegativeButton("Hủy", null)
             .show()
-    }
-
-    private fun showToday() {
-        val l = db.todayPlaces(today())
-        if (l.isEmpty()) {
-            toast("Hôm nay chưa đánh dấu vị trí nào")
-            return
-        }
-        pickPlace("Đã đánh dấu hôm nay (${l.size})", l)
     }
 
     private fun showAll() {
