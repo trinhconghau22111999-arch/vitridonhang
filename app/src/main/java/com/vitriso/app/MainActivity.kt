@@ -59,7 +59,9 @@ import org.osmdroid.config.Configuration
 import org.osmdroid.events.MapListener
 import org.osmdroid.events.ScrollEvent
 import org.osmdroid.events.ZoomEvent
+import org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.util.MapTileIndex
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.CustomZoomButtonsController
@@ -68,6 +70,7 @@ import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Polyline
 import org.osmdroid.views.overlay.gestures.RotationGestureOverlay
 import java.io.File
+import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -260,6 +263,7 @@ class MainActivity : AppCompatActivity() {
 
         db = Db(this)
         buildUi()
+        probeTileSources()
         updateDeliveredButton()
         refreshMap()
         handleIntent(intent)
@@ -338,6 +342,68 @@ class MainActivity : AppCompatActivity() {
 
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
 
+    /** Nguồn ảnh bản đồ theo mẫu URL {z}/{x}/{y}. */
+    private class TplSource(name: String, max: Int, private val tpl: Array<String>) :
+        OnlineTileSourceBase(name, 0, max, 256, ".png", tpl) {
+        override fun getTileURLString(pMapTileIndex: Long): String {
+            val z = MapTileIndex.getZoom(pMapTileIndex)
+            val x = MapTileIndex.getX(pMapTileIndex)
+            val y = MapTileIndex.getY(pMapTileIndex)
+            return tpl[(x + y) % tpl.size]
+                .replace("{z}", z.toString()).replace("{x}", x.toString()).replace("{y}", y.toString())
+        }
+    }
+
+    private val tileSources: List<OnlineTileSourceBase> = listOf(
+        TplSource("OSM", 19, arrayOf("https://tile.openstreetmap.org/{z}/{x}/{y}.png")),
+        TplSource(
+            "CartoVoyager", 19,
+            arrayOf(
+                "https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png",
+                "https://b.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png",
+                "https://c.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png"
+            )
+        ),
+        TplSource(
+            "EsriStreet", 19,
+            arrayOf("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}")
+        )
+    )
+
+    /** Thử tải 1 ô ảnh từ từng nguồn, dùng nguồn đầu tiên hoạt động (OSM hay từ chối app nên có dự phòng). */
+    private fun probeTileSources() {
+        val ua = Configuration.getInstance().userAgentValue
+        Thread {
+            var chosen: OnlineTileSourceBase? = null
+            for (src in tileSources) {
+                val url = src.getTileURLString(MapTileIndex.getTileIndex(6, 51, 31))
+                try {
+                    val c = URL(url).openConnection() as java.net.HttpURLConnection
+                    c.connectTimeout = 6000
+                    c.readTimeout = 6000
+                    c.setRequestProperty("User-Agent", ua)
+                    val ok = try {
+                        c.responseCode == 200 && (c.contentType ?: "").startsWith("image")
+                    } finally {
+                        c.disconnect()
+                    }
+                    if (ok) {
+                        chosen = src
+                        break
+                    }
+                } catch (e: Exception) {
+                }
+            }
+            val pick = chosen
+            if (pick != null && pick !== tileSources[0]) {
+                runOnUiThread {
+                    map.setTileSource(pick)
+                    map.invalidate()
+                }
+            }
+        }.start()
+    }
+
     private fun topBtnLp() =
         LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(34)).apply {
             marginStart = dp(2)
@@ -358,7 +424,7 @@ class MainActivity : AppCompatActivity() {
         val root = FrameLayout(this)
 
         map = MapView(this)
-        map.setTileSource(TileSourceFactory.MAPNIK)
+        map.setTileSource(tileSources[0])
         map.setMultiTouchControls(true)
         rotationOverlay = RotationGestureOverlay(map)
         rotationOverlay.isEnabled = true
