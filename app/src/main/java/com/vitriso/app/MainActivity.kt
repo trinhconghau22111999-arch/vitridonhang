@@ -33,6 +33,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
+import kotlin.math.max
 import org.osmdroid.config.Configuration
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.BoundingBox
@@ -64,6 +65,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var rowPlace: LinearLayout
     private lateinit var btnToggle: Button
     private lateinit var btnDefault: Button
+    private lateinit var topPanel: View
+    private lateinit var bottomPanel: View
 
     private val io = Executors.newSingleThreadExecutor()
     private val markerPlaces = HashMap<Marker, Place>()
@@ -215,6 +218,7 @@ class MainActivity : AppCompatActivity() {
 
         // Thanh tìm số phía trên
         val top = LinearLayout(this)
+        topPanel = top
         top.orientation = LinearLayout.HORIZONTAL
         top.gravity = Gravity.CENTER_VERTICAL
         top.setBackgroundColor(Color.WHITE)
@@ -249,6 +253,7 @@ class MainActivity : AppCompatActivity() {
 
         // Bảng thông tin phía dưới
         val bottom = LinearLayout(this)
+        bottomPanel = bottom
         bottom.orientation = LinearLayout.VERTICAL
         bottom.setBackgroundColor(Color.WHITE)
         bottom.setPadding(dp(10), dp(8), dp(10), dp(6))
@@ -834,16 +839,48 @@ class MainActivity : AppCompatActivity() {
                     dirInfo = null
                     updateInfo()
                     refreshMap()
-                    try {
-                        val gp = wp.map { GeoPoint(it.lat, it.lng) }
-                        if (gp.size > 1) {
-                            map.zoomToBoundingBox(BoundingBox.fromGeoPoints(gp), true, dp(70))
-                        }
-                    } catch (e: Exception) {
-                        // bỏ qua nếu các điểm trùng nhau
-                    }
+                    val all = ArrayList<GeoPoint>()
+                    routeLine?.forEach { all.add(GeoPoint(it.lat, it.lng)) }
+                    wp.forEach { all.add(GeoPoint(it.lat, it.lng)) }
+                    map.post { fitRoute(all) }
                 }
             }
+        }
+    }
+
+    /**
+     * Phóng bản đồ vừa đủ để thấy cả tuyến đường trong vùng nhìn thấy
+     * (trừ thanh tìm số phía trên và bảng nút phía dưới), chừa lề cho dễ nhìn.
+     */
+    private fun fitRoute(points: List<GeoPoint>) {
+        if (points.size < 2) return
+        try {
+            map.mapOrientation = 0f
+            val w = map.width
+            val h = map.height
+            val topH = topPanel.height
+            val botH = bottomPanel.height
+            val pad = dp(28)
+            val visH = h - topH - botH - 2 * pad
+            val visW = w - 2 * pad
+            if (visH < dp(80) || visW < dp(80)) {
+                map.zoomToBoundingBox(BoundingBox.fromGeoPoints(points), true, dp(40))
+                return
+            }
+            val box = BoundingBox.fromGeoPoints(points)
+            val spanLat = max(box.latNorth - box.latSouth, 1e-6)
+            val spanLng = max(box.lonEast - box.lonWest, 1e-6)
+            val cosLat = max(Math.cos(Math.toRadians(box.centerLatitude)), 0.2)
+            // độ vĩ trên mỗi điểm ảnh, lấy cạnh nào chặt hơn (cao hay rộng)
+            val perPx = max(spanLat / visH, spanLng * cosLat / visW)
+            val perPxLng = perPx / cosLat
+            val north = (box.latNorth + perPx * (topH + pad)).coerceAtMost(85.0)
+            val south = (box.latSouth - perPx * (botH + pad)).coerceAtLeast(-85.0)
+            val east = box.lonEast + perPxLng * pad
+            val west = box.lonWest - perPxLng * pad
+            map.zoomToBoundingBox(BoundingBox(north, east, south, west), true, 0)
+        } catch (e: Exception) {
+            // bỏ qua nếu các điểm trùng nhau
         }
     }
 }
