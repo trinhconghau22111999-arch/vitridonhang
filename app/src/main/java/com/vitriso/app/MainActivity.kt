@@ -44,6 +44,9 @@ import androidx.core.content.FileProvider
 import androidx.core.location.LocationManagerCompat
 import kotlin.math.max
 import org.osmdroid.config.Configuration
+import org.osmdroid.events.MapListener
+import org.osmdroid.events.ScrollEvent
+import org.osmdroid.events.ZoomEvent
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
@@ -73,6 +76,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvInfo: TextView
     private lateinit var rowPlace: LinearLayout
     private lateinit var btnDefault: Button
+    private lateinit var btnZoom: Button
     private lateinit var ivPhoto: ImageView
     private lateinit var unsavedPage: LinearLayout
     private lateinit var tvUnsavedNum: TextView
@@ -334,37 +338,30 @@ class MainActivity : AppCompatActivity() {
             )
         )
 
-        // Nút phóng to / thu nhỏ bản đồ
-        val zoomBox = LinearLayout(this)
-        zoomBox.orientation = LinearLayout.VERTICAL
-        fun zoomBtn(label: String, onClick: () -> Unit): Button {
-            val b = Button(this)
-            b.text = label
-            b.textSize = 24f
-            b.isAllCaps = false
-            b.setPadding(0, 0, 0, 0)
-            b.minWidth = 0
-            b.minHeight = 0
-            b.elevation = dp(6).toFloat()
-            b.setOnClickListener { onClick() }
-            val lp = LinearLayout.LayoutParams(dp(52), dp(52))
-            lp.bottomMargin = dp(8)
-            b.layoutParams = lp
-            return b
-        }
-        zoomBox.addView(zoomBtn("+") { map.controller.zoomIn() })
-        zoomBox.addView(zoomBtn("\u2212") { map.controller.zoomOut() })
+        // Ô hiện độ phóng (vd 2,5x). Bấm vào để nhập hoặc chọn mức phóng cố định.
+        btnZoom = Button(this)
+        btnZoom.textSize = 18f
+        btnZoom.isAllCaps = false
+        btnZoom.setPadding(0, 0, 0, 0)
+        btnZoom.minWidth = 0
+        btnZoom.minHeight = 0
+        btnZoom.elevation = dp(6).toFloat()
+        btnZoom.setOnClickListener { askZoom() }
         root.addView(
-            zoomBox,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP or Gravity.END
-            ).also {
+            btnZoom,
+            FrameLayout.LayoutParams(dp(76), dp(52), Gravity.TOP or Gravity.END).also {
                 it.topMargin = dp(90)
                 it.rightMargin = dp(10)
             }
         )
+        map.addMapListener(object : MapListener {
+            override fun onScroll(event: ScrollEvent?): Boolean = false
+            override fun onZoom(event: ZoomEvent?): Boolean {
+                updateZoomLabel()
+                return false
+            }
+        })
+        updateZoomLabel()
 
         // Trang cho số chưa lưu vị trí
         unsavedPage = LinearLayout(this)
@@ -1110,5 +1107,68 @@ class MainActivity : AppCompatActivity() {
         } catch (e: Exception) {
             // bỏ qua nếu các điểm trùng nhau
         }
+    }
+
+    // ------------------------------------------------------------------ độ phóng (x)
+
+    /** 1x = mức zoom 14 (xem cả khu vực); mỗi lần nhân đôi là một mức zoom. */
+    private val baseZoom = 14.0
+
+    private fun zoomFactor(): Double = Math.pow(2.0, map.zoomLevelDouble - baseZoom)
+
+    private fun fmtX(x: Double): String {
+        val t = if (x >= 10) String.format(Locale.US, "%.0f", x) else String.format(Locale.US, "%.1f", x)
+        return t.removeSuffix(".0").replace('.', ',') + "x"
+    }
+
+    private fun updateZoomLabel() {
+        btnZoom.text = fmtX(zoomFactor())
+    }
+
+    private fun setZoomFactor(x: Double) {
+        val minX = Math.pow(2.0, 3.0 - baseZoom)
+        val maxX = Math.pow(2.0, map.maxZoomLevel - baseZoom)
+        val f = x.coerceIn(minX, maxX)
+        map.controller.setZoom(baseZoom + Math.log(f) / Math.log(2.0))
+        updateZoomLabel()
+    }
+
+    private fun askZoom() {
+        val et = EditText(this)
+        et.inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+        et.hint = "Nhập độ phóng, ví dụ 2,5"
+        et.setSingleLine(true)
+        et.setText(fmtX(zoomFactor()).removeSuffix("x"))
+        et.selectAll()
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        box.setPadding(dp(20), dp(8), dp(20), 0)
+        box.addView(et)
+        val dlg = AlertDialog.Builder(this)
+            .setTitle("Độ phóng bản đồ")
+            .setView(box)
+            .setPositiveButton("Đặt") { _, _ ->
+                val v = et.text.toString().trim().replace(',', '.').toDoubleOrNull()
+                if (v == null || v <= 0) toast("Nhập một số lớn hơn 0") else setZoomFactor(v)
+            }
+            .setNegativeButton("Hủy", null)
+            .create()
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        for (x in listOf(0.5, 1.0, 2.0, 4.0, 8.0, 16.0)) {
+            val b = Button(this)
+            b.text = fmtX(x)
+            b.textSize = 12f
+            b.isAllCaps = false
+            b.setPadding(0, 0, 0, 0)
+            b.minWidth = 0
+            b.setOnClickListener {
+                setZoomFactor(x)
+                dlg.dismiss()
+            }
+            row.addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        box.addView(row)
+        dlg.show()
     }
 }
