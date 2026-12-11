@@ -3,6 +3,8 @@ package com.vitriso.app
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.ComponentName
+import android.app.role.RoleManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -14,7 +16,9 @@ import android.location.Location
 import android.location.LocationManager
 import android.net.Uri
 import android.provider.Settings
+import android.os.Build
 import android.os.Bundle
+import android.telecom.TelecomManager
 import android.os.SystemClock
 import android.text.InputType
 import android.view.Gravity
@@ -276,7 +280,7 @@ class MainActivity : AppCompatActivity() {
         rowPlace.addView(btn("Gọi", 0.7f) { callSelected() })
         bottom.addView(rowPlace)
 
-        btnDefault = btn("Đặt làm app gọi mặc định (bấm số là vào app)", 1f) { setAsDefault() }
+        btnDefault = btn("Đặt làm app gọi mặc định", 1f) { setAsDefault() }
         btnDefault.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         )
@@ -286,6 +290,7 @@ class MainActivity : AppCompatActivity() {
         rowMain.orientation = LinearLayout.HORIZONTAL
         rowMain.addView(btn("Tạo chuyến đi", 2f) { computeRoute() })
         rowMain.addView(btn("Tất cả", 1f) { showAll() })
+        rowMain.addView(btn("Bàn phím", 1f) { startActivity(Intent(this, DialerActivity::class.java)) })
         bottom.addView(rowMain)
 
         root.addView(
@@ -672,56 +677,65 @@ class MainActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------ app gọi mặc định
 
-    private fun telIntent() = Intent(Intent.ACTION_DIAL, Uri.parse("tel:0123456789"))
-
-    /** True khi bấm số điện thoại thì hệ thống mở thẳng app này (đã chọn "Luôn"). */
+    /** True khi app này đang là app gọi (điện thoại) mặc định của máy. */
     private fun isDefaultForTel(): Boolean {
         return try {
-            val ri = packageManager.resolveActivity(telIntent(), PackageManager.MATCH_DEFAULT_ONLY)
-            ri?.activityInfo?.packageName == packageName
+            val tm = getSystemService(Context.TELECOM_SERVICE) as TelecomManager
+            tm.defaultDialerPackage == packageName
         } catch (e: Exception) {
             false
         }
     }
 
-    private fun setAsDefault() {
-        val ri = try {
-            packageManager.resolveActivity(telIntent(), PackageManager.MATCH_DEFAULT_ONLY)
-        } catch (e: Exception) {
-            null
+    private val roleLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            btnDefault.visibility = if (isDefaultForTel()) View.GONE else View.VISIBLE
+            toast(if (isDefaultForTel()) "Đã đặt làm app gọi mặc định" else "Chưa đặt làm mặc định")
         }
-        val pkg = ri?.activityInfo?.packageName
-        if (pkg == "android" || pkg == "com.android.internal.app" || pkg == null) {
-            // Chưa có app mặc định: hộp chọn sẽ hiện, chọn Vị Trí Số rồi bấm "Luôn"
-            AlertDialog.Builder(this)
-                .setTitle("Đặt làm app gọi mặc định")
-                .setMessage("Hộp chọn sắp hiện ra. Chọn \"Vị Trí Số (lưu vị trí)\" rồi bấm \"Luôn\" (Always).")
-                .setPositiveButton("Tiếp tục") { _, _ ->
-                    try {
-                        startActivity(telIntent())
-                    } catch (e: Exception) {
-                        toast("Không mở được hộp chọn")
-                    }
+
+    private val notifLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { requestDialerRole() }
+
+    private fun setAsDefault() {
+        AlertDialog.Builder(this)
+            .setTitle("Đặt làm app gọi mặc định")
+            .setMessage(
+                "Vị Trí Số sẽ nhận và hiển thị mọi cuộc gọi đến và đi (nghe, từ chối, kết thúc, " +
+                    "tắt tiếng, loa ngoài). Bạn đổi lại app gọi khác bất cứ lúc nào trong " +
+                    "Cài đặt > Ứng dụng > Ứng dụng mặc định > Ứng dụng điện thoại."
+            )
+            .setPositiveButton("Tiếp tục") { _, _ ->
+                if (Build.VERSION.SDK_INT >= 33 &&
+                    ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+                    PackageManager.PERMISSION_GRANTED
+                ) {
+                    notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    requestDialerRole()
                 }
-                .setNegativeButton("Hủy", null)
-                .show()
-        } else {
-            // Đang có app khác giữ mặc định: phải xóa mặc định của app đó
-            AlertDialog.Builder(this)
-                .setTitle("Đang có app gọi khác làm mặc định")
-                .setMessage(
-                    "Vào Cài đặt > Ứng dụng > app gọi hiện tại > Mở theo mặc định (hoặc Đặt làm mặc định) " +
-                        "> Xóa mặc định. Sau đó quay lại bấm nút này lần nữa."
-                )
-                .setPositiveButton("Mở Cài đặt") { _, _ ->
-                    try {
-                        startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
-                    } catch (e: Exception) {
-                        startActivity(Intent(Settings.ACTION_SETTINGS))
-                    }
+            }
+            .setNegativeButton("Hủy", null)
+            .show()
+    }
+
+    private fun requestDialerRole() {
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                val rm = getSystemService(Context.ROLE_SERVICE) as RoleManager
+                if (!rm.isRoleAvailable(RoleManager.ROLE_DIALER)) {
+                    toast("Máy này không hỗ trợ đặt app gọi mặc định")
+                } else if (rm.isRoleHeld(RoleManager.ROLE_DIALER)) {
+                    toast("Đã là app gọi mặc định")
+                } else {
+                    roleLauncher.launch(rm.createRequestRoleIntent(RoleManager.ROLE_DIALER))
                 }
-                .setNegativeButton("Hủy", null)
-                .show()
+            } else {
+                val i = Intent(TelecomManager.ACTION_CHANGE_DEFAULT_DIALER)
+                i.putExtra(TelecomManager.EXTRA_CHANGE_DEFAULT_DIALER_PACKAGE_NAME, packageName)
+                roleLauncher.launch(i)
+            }
+        } catch (e: Exception) {
+            toast("Không mở được hộp đặt app mặc định")
         }
     }
 
