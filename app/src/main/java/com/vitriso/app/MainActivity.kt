@@ -276,6 +276,12 @@ class MainActivity : AppCompatActivity() {
                 centered = true
                 refreshMap()
                 updateInfo()
+                // Lần đầu mở app: hỏi tải sẵn bản đồ quanh vị trí hiện tại
+                val sp = getSharedPreferences("offline_map", MODE_PRIVATE)
+                if (!sp.getBoolean("asked", false)) {
+                    sp.edit().putBoolean("asked", true).apply()
+                    saveMapOffline(GeoPoint(loc.latitude, loc.longitude), firstRun = true)
+                }
             }
         }
     }
@@ -358,9 +364,9 @@ class MainActivity : AppCompatActivity() {
         TplSource("OSM", 19, arrayOf("https://tile.openstreetmap.org/{z}/{x}/{y}.png"))
 
     /** Tải sẵn ô bản đồ quanh tâm màn hình vào máy để dùng khi mạng yếu / không có mạng. */
-    private fun saveMapOffline() {
+    private fun saveMapOffline(at: GeoPoint? = null, firstRun: Boolean = false) {
         val c = map.mapCenter
-        val center = GeoPoint(c.latitude, c.longitude)
+        val center = at ?: GeoPoint(c.latitude, c.longitude)
         val zMin = 12
         val zMax = 16
         val radii = intArrayOf(3, 5, 10) // km
@@ -379,12 +385,12 @@ class MainActivity : AppCompatActivity() {
             "Bán kính $r km  (~$n ô ảnh, khoảng ${n * 15 / 1024 + 1} MB)"
         }.toTypedArray()
         AlertDialog.Builder(this)
-            .setTitle("Lưu bản đồ quanh giữa màn hình")
+            .setTitle(if (firstRun) "Tải bản đồ quanh vị trí của bạn về máy?" else "Lưu bản đồ quanh giữa màn hình")
             .setItems(labels) { _, i ->
                 toast("Đang tải bản đồ, giữ app mở và có mạng đến khi xong")
                 cm.downloadAreaAsync(this, box(radii[i]), zMin, zMax)
             }
-            .setNegativeButton("Hủy", null)
+            .setNegativeButton(if (firstRun) "Để sau" else "Hủy", null)
             .show()
     }
 
