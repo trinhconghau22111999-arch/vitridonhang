@@ -356,12 +356,13 @@ class MainActivity : AppCompatActivity() {
 
     private val tileSources: List<OnlineTileSourceBase> = listOf(
         TplSource("OSM", 19, arrayOf("https://tile.openstreetmap.org/{z}/{x}/{y}.png")),
+        // OSM Pháp: cùng dữ liệu OSM, không cần API key, dự phòng khi OSM chính từ chối app
         TplSource(
-            "CartoVoyager", 19,
+            "OSMFrance", 19,
             arrayOf(
-                "https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png",
-                "https://b.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png",
-                "https://c.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png"
+                "https://a.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png",
+                "https://b.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png",
+                "https://c.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png"
             )
         ),
         TplSource(
