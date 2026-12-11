@@ -47,6 +47,12 @@ import androidx.core.content.ContextCompat
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import androidx.core.content.FileProvider
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
 import androidx.core.location.LocationManagerCompat
 import kotlin.math.max
 import org.osmdroid.config.Configuration
@@ -123,6 +129,12 @@ class MainActivity : AppCompatActivity() {
     private val watch by lazy { LocationWatch(this) { loc -> onWatchFix(loc) } }
     private var captureFor: String? = null
     private var captureFile: File? = null
+    private lateinit var previewView: PreviewView
+    private lateinit var btnShutter: Button
+    private var imageCap: ImageCapture? = null
+    private var camProvider: ProcessCameraProvider? = null
+    private var photoTaken = false
+    private var shooting = false
     private lateinit var unsavedPage: LinearLayout
     private lateinit var tvUnsavedNum: TextView
     private var unsavedPhone: String? = null
@@ -152,20 +164,13 @@ class MainActivity : AppCompatActivity() {
     private var dirLine: List<LL>? = null
     private var dirInfo: String? = null
 
-    // Chụp ảnh cho trang chụp của vị trí chưa có ảnh
-    private val captureLauncher =
-        registerForActivityResult(InAppCamera()) { ok ->
-            val f = captureFile
-            val bmp = if (ok && f != null && f.exists()) loadPhoto(f, 900) else null
-            if (bmp != null) {
-                ivCapture.setImageBitmap(bmp)
-                btnSavePhoto.isEnabled = true
-            } else if (!ok) {
-                toast("Chưa chụp ảnh. Bấm 📷 Chụp ảnh để thử lại.")
-            } else {
-                toast("Không ghi được ảnh vào bộ nhớ app.")
-            }
+    // Quyền camera cho camera nhúng trong trang chụp ảnh
+    private val pageCamPermLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) bindPageCamera() else {
+            toast("Cần quyền camera để chụp ảnh")
+            closeCapturePage(keepPhoto = false)
         }
+    }
 
     private val scanLauncher = registerForActivityResult(ScanContract()) { result ->
         val code = result.contents
@@ -571,34 +576,52 @@ class MainActivity : AppCompatActivity() {
         photoPage.orientation = LinearLayout.VERTICAL
         photoPage.gravity = Gravity.CENTER_HORIZONTAL
         photoPage.setBackgroundColor(Color.WHITE)
-        photoPage.setPadding(dp(24), dp(60), dp(24), dp(24))
+        photoPage.setPadding(dp(12), dp(56), dp(12), dp(8))
         photoPage.visibility = View.GONE
         photoPage.isClickable = true
         photoPage.elevation = dp(20).toFloat()
         tvPhotoTitle = TextView(this)
-        tvPhotoTitle.textSize = 18f
+        tvPhotoTitle.textSize = 16f
         tvPhotoTitle.setTextColor(Color.GRAY)
         tvPhotoTitle.gravity = Gravity.CENTER
         photoPage.addView(tvPhotoTitle)
+        // Camera trực tiếp ngay trong trang; chụp xong thì ảnh vừa chụp phủ lên chỗ xem trước
+        val camFrame = FrameLayout(this)
+        camFrame.setBackgroundColor(Color.BLACK)
+        previewView = PreviewView(this)
+        previewView.scaleType = PreviewView.ScaleType.FIT_CENTER
+        camFrame.addView(
+            previewView,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        )
         ivCapture = ImageView(this)
-        ivCapture.scaleType = ImageView.ScaleType.CENTER_INSIDE
-        ivCapture.setBackgroundColor(Color.parseColor("#EEEEEE"))
-        photoPage.addView(
+        ivCapture.scaleType = ImageView.ScaleType.FIT_CENTER
+        ivCapture.setBackgroundColor(Color.BLACK)
+        ivCapture.visibility = View.GONE
+        camFrame.addView(
             ivCapture,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        )
+        photoPage.addView(
+            camFrame,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).also {
-                it.topMargin = dp(16)
-                it.bottomMargin = dp(24)
+                it.topMargin = dp(8)
+                it.bottomMargin = dp(8)
             }
         )
-        photoPage.addView(bigBtn("📷 Chụp ảnh", Color.parseColor("#1565C0")) { launchCapture() })
-        btnSavePhoto = bigBtn("Lưu ảnh", Color.parseColor("#2E7D32")) { saveCapturedPhoto() }
+        val camRow = LinearLayout(this)
+        camRow.orientation = LinearLayout.HORIZONTAL
+        btnShutter = btn("📷 Chụp", 1f) { onShutter() }
+        btnShutter.textSize = 16f
+        btnSavePhoto = btn("Lưu ảnh", 1f) { saveCapturedPhoto() }
+        btnSavePhoto.textSize = 16f
         btnSavePhoto.isEnabled = false
-        photoPage.addView(btnSavePhoto)
-        val bCancelPhoto = Button(this)
-        bCancelPhoto.text = "Hủy"
-        bCancelPhoto.isAllCaps = false
-        bCancelPhoto.setOnClickListener { closeCapturePage(keepPhoto = false) }
-        photoPage.addView(bCancelPhoto)
+        val bCancelPhoto = btn("Hủy", 1f) { closeCapturePage(keepPhoto = false) }
+        bCancelPhoto.textSize = 16f
+        camRow.addView(btnShutter)
+        camRow.addView(btnSavePhoto)
+        camRow.addView(bCancelPhoto)
+        photoPage.addView(camRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56)))
         root.addView(
             photoPage,
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -912,6 +935,10 @@ class MainActivity : AppCompatActivity() {
 
     /** Bấm vào ô ảnh: có ảnh thì xem, chưa có thì mở trang chụp. */
     private fun onPhotoBoxClick() {
+        if (photoPage.visibility == View.VISIBLE) {
+            closeCapturePage(keepPhoto = false)
+            return
+        }
         val p = selected ?: return
         if (photoFiles(p).isEmpty()) openCapturePage(p) else openViewer(p)
     }
@@ -951,33 +978,123 @@ class MainActivity : AppCompatActivity() {
         }
         captureFor = p.phone
         captureFile = newPhotoFile(p.phone)
+        photoTaken = false
+        shooting = false
         ivCapture.setImageDrawable(null)
+        ivCapture.visibility = View.GONE
         btnSavePhoto.isEnabled = false
-        tvPhotoTitle.text = "Chụp ảnh cho ${p.name} ($count/$MAX_PHOTOS)"
+        btnShutter.isEnabled = true
+        btnShutter.text = "📷 Chụp"
+        tvPhotoTitle.text = "Chụp ảnh cho ${p.name} ($count/$MAX_PHOTOS) · bấm lại ô 📷 để hủy"
+        // Chừa thanh dưới (ô 📷, Chỉ đường...) để vẫn bấm được trong lúc chụp
+        (photoPage.layoutParams as FrameLayout.LayoutParams).bottomMargin = bottomPanel.height
+        photoPage.requestLayout()
         photoPage.visibility = View.VISIBLE
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            bindPageCamera()
+        } else {
+            pageCamPermLauncher.launch(Manifest.permission.CAMERA)
+        }
     }
 
-    private fun launchCapture() {
+    private fun bindPageCamera() {
+        val future = ProcessCameraProvider.getInstance(this)
+        future.addListener({
+            try {
+                if (photoPage.visibility != View.VISIBLE) return@addListener
+                val provider = future.get()
+                camProvider = provider
+                val preview = Preview.Builder().build()
+                preview.setSurfaceProvider(previewView.surfaceProvider)
+                val cap = ImageCapture.Builder()
+                    .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                    .setTargetRotation(previewView.display?.rotation ?: android.view.Surface.ROTATION_0)
+                    .build()
+                provider.unbindAll()
+                provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, preview, cap)
+                imageCap = cap
+            } catch (e: Exception) {
+                toast("Không mở được camera: ${e.message}")
+                closeCapturePage(keepPhoto = false)
+            }
+        }, ContextCompat.getMainExecutor(this))
+    }
+
+    /** Nút chụp: lần 1 chụp, lần 2 (Chụp lại) quay về xem trước. */
+    private fun onShutter() {
         val f = captureFile ?: return
-        try {
-            captureLauncher.launch(f)
-        } catch (e: Exception) {
-            toast("Không mở được camera: ${e.message}")
+        if (shooting) return
+        if (photoTaken) {
+            f.delete()
+            photoTaken = false
+            ivCapture.setImageDrawable(null)
+            ivCapture.visibility = View.GONE
+            btnSavePhoto.isEnabled = false
+            btnShutter.text = "📷 Chụp"
+            return
         }
+        val cap = imageCap
+        if (cap == null) {
+            toast("Camera chưa sẵn sàng")
+            return
+        }
+        shooting = true
+        btnShutter.isEnabled = false
+        f.parentFile?.mkdirs()
+        cap.takePicture(
+            ImageCapture.OutputFileOptions.Builder(f).build(),
+            ContextCompat.getMainExecutor(this),
+            object : ImageCapture.OnImageSavedCallback {
+                override fun onImageSaved(result: ImageCapture.OutputFileResults) {
+                    shooting = false
+                    btnShutter.isEnabled = true
+                    // Trang đã bị hủy trong lúc đang chụp thì bỏ ảnh này
+                    if (captureFile != f || photoPage.visibility != View.VISIBLE) {
+                        f.delete()
+                        return
+                    }
+                    val bmp = loadPhoto(f, 1200)
+                    if (bmp == null) {
+                        toast("Không đọc được ảnh vừa chụp, hãy chụp lại")
+                        return
+                    }
+                    ivCapture.setImageBitmap(bmp)
+                    ivCapture.visibility = View.VISIBLE
+                    photoTaken = true
+                    btnSavePhoto.isEnabled = true
+                    btnShutter.text = "🔄 Chụp lại"
+                }
+
+                override fun onError(e: ImageCaptureException) {
+                    shooting = false
+                    btnShutter.isEnabled = true
+                    toast("Chụp lỗi: ${e.message}")
+                }
+            }
+        )
+    }
+
+    /** Đang mở trang chụp thì hủy chụp (bấm lại ô 📷, bấm Chỉ đường...). */
+    private fun cancelCaptureIfOpen() {
+        if (photoPage.visibility == View.VISIBLE) closeCapturePage(keepPhoto = false)
     }
 
     private fun closeCapturePage(keepPhoto: Boolean) {
         if (!keepPhoto) captureFile?.delete()
         captureFile = null
         captureFor = null
+        photoTaken = false
+        imageCap = null
+        try { camProvider?.unbindAll() } catch (e: Exception) {}
         ivCapture.setImageDrawable(null)
+        ivCapture.visibility = View.GONE
         photoPage.visibility = View.GONE
     }
 
     private fun saveCapturedPhoto() {
         val phone = captureFor ?: return
         val f = captureFile ?: return
-        if (!f.exists()) {
+        if (!photoTaken || !f.exists()) {
             toast("Chưa có ảnh, hãy chụp trước")
             return
         }
@@ -1017,6 +1134,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startTracking() {
+        cancelCaptureIfOpen()
         val p = selected ?: return
         // Đang dở lượt quét của đúng vị trí này thì quét tiếp lần 2
         if (trackPhone == p.phone && trackCode != null) {
@@ -1386,8 +1504,11 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-        val seq = Tsp.solve(nd).toList()
+        // Số thứ tự đã đánh thì giữ nguyên: đi theo đúng số, không tính lại thứ tự
+        val numsNow = savedNumbers()
+        val seq = (0 until m).sortedBy { numsNow[stops[keep[it]].phone] ?: Int.MAX_VALUE }
         val ordered = seq.map { stops[keep[it]] }
+        assignNumbers(ordered.map { it.phone })
         saveOrder(ordered.map { it.phone })
         val legs = ArrayList<Double>()
         var prev = 0
@@ -1492,8 +1613,9 @@ class MainActivity : AppCompatActivity() {
         if (order != null && legs != null) {
             add("\n🔴 Tuyến ngắn nhất hôm nay: ${fmtDist(routeTotal)}" +
                 (if (routeByRoad) " (theo đường)" else " (chim bay)") + "\n")
+            val numsInfo = savedNumbers()
             order.forEachIndexed { i, pl ->
-                add("${i + 1}. ${pl.name} (${pl.phone}) +${fmtDist(legs[i])}\n")
+                add("${numsInfo[pl.phone] ?: (i + 1)}. ${pl.name} (${pl.phone}) +${fmtDist(legs[i])}\n")
             }
         }
         tvInfo.text = ssb
@@ -1530,6 +1652,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun directions() {
+        cancelCaptureIfOpen()
         val p = selected ?: return
         getLocation { loc ->
             if (loc == null) {
@@ -1663,11 +1786,12 @@ class MainActivity : AppCompatActivity() {
             map.overlays.add(pl)
         }
         val todayList = db.todayPlaces(today())
-        val route = savedRoute(todayList)
+        val nums = savedNumbers()
+        val route = todayList.filter { nums.containsKey(it.phone) }
         for (p in todayList) {
-            val idx = route.indexOfFirst { it.phone == p.phone }
-            if (idx >= 0) {
-                addMarker(GeoPoint(p.lat, p.lng), blue, (idx + 1).toString(), p)
+            val num = nums[p.phone]
+            if (num != null) {
+                addMarker(GeoPoint(p.lat, p.lng), blue, num.toString(), p)
             } else {
                 addMarker(GeoPoint(p.lat, p.lng), orange, "", p)
             }
@@ -1790,6 +1914,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showAll() {
+        cancelCaptureIfOpen()
         val l = db.allPlaces()
         if (l.isEmpty()) {
             toast("Chưa lưu vị trí nào")
@@ -1860,6 +1985,29 @@ class MainActivity : AppCompatActivity() {
         routePrefs().edit().putString("order_" + today(), phones.joinToString("\n")).apply()
     }
 
+    /**
+     * Số thứ tự của từng điểm trong ngày: đã đánh là giữ vĩnh viễn trong ngày, không đổi
+     * (giao xong điểm khác, tạo lại chuyến, thêm điểm mới... đều không làm đổi số đã có).
+     */
+    private fun savedNumbers(): Map<String, Int> {
+        val out = LinkedHashMap<String, Int>()
+        routePrefs().getString("num_" + today(), "")!!.split("\n").forEach { line ->
+            val k = line.indexOf('=')
+            if (k > 0) line.substring(k + 1).toIntOrNull()?.let { out[line.substring(0, k)] = it }
+        }
+        return out
+    }
+
+    /** Điểm nào chưa có số thì được số tiếp theo (theo thứ tự đưa vào); số đã có thì giữ nguyên. */
+    private fun assignNumbers(phonesInOrder: List<String>) {
+        val cur = LinkedHashMap(savedNumbers())
+        var next = (cur.values.maxOrNull() ?: 0) + 1
+        for (ph in phonesInOrder) if (!cur.containsKey(ph)) cur[ph] = next++
+        routePrefs().edit()
+            .putString("num_" + today(), cur.entries.joinToString("\n") { "${it.key}=${it.value}" })
+            .apply()
+    }
+
     /** Các điểm còn lại của chuyến hôm nay, đúng thứ tự đã định. */
     private fun savedRoute(todayList: List<Place>): List<Place> =
         savedPhones().mapNotNull { ph -> todayList.firstOrNull { it.phone == ph } }
@@ -1894,6 +2042,7 @@ class MainActivity : AppCompatActivity() {
      * (theo đường đi thật nếu có mạng, không thì theo đường chim bay).
      */
     private fun computeRoute() {
+        cancelCaptureIfOpen()
         val pts = db.todayPlaces(today())
         if (pts.isEmpty()) {
             toast("Hôm nay chưa đánh dấu vị trí nào")
@@ -1917,8 +2066,20 @@ class MainActivity : AppCompatActivity() {
                     DoubleArray(nodes.size) { j -> Geo.haversine(nodes[i], nodes[j]) }
                 }
 
-                val seq: List<Int> = Tsp.solve(d).toList()
-                val ordered = seq.map { pts[it] }
+                // Điểm đã có số hôm nay giữ nguyên số; điểm mới được xếp tiếp sau (ngắn nhất) và đánh số tiếp
+                val nums = savedNumbers()
+                val fixed = pts.filter { nums.containsKey(it.phone) }.sortedBy { nums[it.phone] }
+                val fresh = pts.filter { !nums.containsKey(it.phone) }
+                var freshOrdered: List<Place> = emptyList()
+                if (fresh.isNotEmpty()) {
+                    val anchor = if (fixed.isEmpty()) 0 else pts.indexOf(fixed.last()) + 1
+                    val idxs = listOf(anchor) + fresh.map { pts.indexOf(it) + 1 }
+                    val sub = Array(idxs.size) { i -> DoubleArray(idxs.size) { j -> d[idxs[i]][idxs[j]] } }
+                    freshOrdered = Tsp.solve(sub).toList().map { fresh[it] }
+                }
+                val ordered = fixed + freshOrdered
+                val seq: List<Int> = ordered.map { pts.indexOf(it) }
+                assignNumbers(ordered.map { it.phone })
                 saveOrder(ordered.map { it.phone })
 
                 val legs = ArrayList<Double>()
