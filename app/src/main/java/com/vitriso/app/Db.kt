@@ -56,6 +56,8 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "vitriso.db", null, 4) {
         }
     }
 
+    @Volatile private var allCache: List<Place>? = null
+
     private fun readPlaces(sql: String, args: Array<String>): List<Place> {
         val out = ArrayList<Place>()
         readableDatabase.rawQuery(sql, args).use { c ->
@@ -71,6 +73,7 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "vitriso.db", null, 4) {
 
     /** Trả về false nếu số đã tồn tại (không ghi đè). */
     fun insertPlace(p: Place): Boolean {
+        allCache = null
         val cv = ContentValues()
         cv.put("phone", p.phone)
         cv.put("name", p.name)
@@ -82,6 +85,7 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "vitriso.db", null, 4) {
     }
 
     fun updateName(phone: String, name: String) {
+        allCache = null
         val cv = ContentValues()
         cv.put("name", name)
         writableDatabase.update("places", cv, "phone=?", arrayOf(phone))
@@ -137,6 +141,7 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "vitriso.db", null, 4) {
     }
 
     fun setPhoto(phone: String, photo: String?) {
+        allCache = null
         val cv = ContentValues()
         cv.put("photo", photo)
         writableDatabase.update("places", cv, "phone=?", arrayOf(phone))
@@ -190,7 +195,8 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "vitriso.db", null, 4) {
         arrayOf(day)
     )
 
-    fun allPlaces(): List<Place> = readPlaces(
+    /** Có cache trong bộ nhớ; tự làm mới khi bảng places thay đổi. */
+    fun allPlaces(): List<Place> = allCache ?: readPlaces(
         "SELECT phone,name,lat,lng,photo FROM places ORDER BY name COLLATE NOCASE", emptyArray()
-    )
+    ).also { allCache = it }
 }

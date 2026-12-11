@@ -143,6 +143,11 @@ class MainActivity : AppCompatActivity() {
     private var unsavedPhone: String? = null
     private var savePhotoView: ImageView? = null
     private var savePhotoFile: File? = null
+    // Hộp "Lưu vị trí" đang mở (để dựng lại nếu Android đóng app lúc đang chụp ảnh)
+    private var saveDlgPhone: String? = null
+    private var saveDlgLat = 0.0
+    private var saveDlgLng = 0.0
+    private var saveDlgName = ""
     private lateinit var bottomPanel: View
 
     private val io = Executors.newSingleThreadExecutor()
@@ -246,8 +251,34 @@ class MainActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------ vòng đời
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("trackPhone", trackPhone)
+        outState.putString("trackCode", trackCode)
+        outState.putString("trackName", trackName)
+        outState.putString("trackPhoto", trackPhoto?.path)
+        outState.putString("savePhotoFile", savePhotoFile?.path)
+        outState.putString("unsavedPhone", unsavedPhone)
+        outState.putString("saveDlgPhone", saveDlgPhone)
+        outState.putDouble("saveDlgLat", saveDlgLat)
+        outState.putDouble("saveDlgLng", saveDlgLng)
+        outState.putString("saveDlgName", saveDlgName)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState != null) {
+            trackPhone = savedInstanceState.getString("trackPhone")
+            trackCode = savedInstanceState.getString("trackCode")
+            trackName = savedInstanceState.getString("trackName")
+            trackPhoto = savedInstanceState.getString("trackPhoto")?.let { File(it) }
+            savePhotoFile = savedInstanceState.getString("savePhotoFile")?.let { File(it) }
+            unsavedPhone = savedInstanceState.getString("unsavedPhone")
+            saveDlgPhone = savedInstanceState.getString("saveDlgPhone")
+            saveDlgLat = savedInstanceState.getDouble("saveDlgLat")
+            saveDlgLng = savedInstanceState.getDouble("saveDlgLng")
+            saveDlgName = savedInstanceState.getString("saveDlgName") ?: ""
+        }
         val cfg = Configuration.getInstance()
         cfg.userAgentValue = "ViTriSo/1.0 ($packageName; Android ${Build.VERSION.RELEASE})"
         val base = File(filesDir, "osmdroid") // filesDir: hệ thống không tự xóa như cacheDir
@@ -262,7 +293,17 @@ class MainActivity : AppCompatActivity() {
         cfg.tileFileSystemThreads = 8
 
         db = Db(this)
+        pruneOldRoutePrefs()
         buildUi()
+        // Dựng lại hộp "Lưu vị trí" nếu app bị đóng khi đang chụp ảnh
+        saveDlgPhone?.let { ph ->
+            val l = Location("restore")
+            l.latitude = saveDlgLat
+            l.longitude = saveDlgLng
+            askNameAndSave(ph, l, saveDlgName, keepFile = true)
+        }
+        // Đang dở trang "số chưa lưu" thì mở lại
+        if (saveDlgPhone == null) unsavedPhone?.let { if (trackPhone == null) showUnsavedPage(it) }
         diagnoseOsm()
         updateDeliveredButton()
         refreshMap()
@@ -1537,8 +1578,18 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun askNameAndSave(phone: String, loc: Location) {
+    private fun askNameAndSave(phone: String, loc: Location, prefillName: String = "", keepFile: Boolean = false) {
+        saveDlgPhone = phone
+        saveDlgLat = loc.latitude
+        saveDlgLng = loc.longitude
+        saveDlgName = prefillName
         val et = EditText(this)
+        et.setText(prefillName)
+        et.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+            override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) { saveDlgName = s?.toString() ?: "" }
+        })
         et.hint = "Tên vị trí (vd: Tiệm tạp hóa Bà Sáu)"
         et.setSingleLine(true)
         val box = LinearLayout(this)
@@ -1547,12 +1598,16 @@ class MainActivity : AppCompatActivity() {
         box.addView(et)
 
         val file = photoFile(phone)
-        file.delete()
+        if (!keepFile) file.delete()
         savePhotoFile = file
         val iv = ImageView(this)
         iv.scaleType = ImageView.ScaleType.CENTER_CROP
         iv.visibility = View.GONE
         savePhotoView = iv
+        if (keepFile && file.exists()) {
+            iv.setImageBitmap(loadPhoto(file, 600))
+            iv.visibility = View.VISIBLE
+        }
         val bPhoto = Button(this)
         bPhoto.text = "📷 Chụp ảnh"
         bPhoto.isAllCaps = false
@@ -1570,6 +1625,7 @@ class MainActivity : AppCompatActivity() {
             .setTitle("Lưu vị trí cho $phone")
             .setView(box)
             .setPositiveButton("Lưu") { _, _ ->
+                saveDlgPhone = null
                 val name = et.text.toString().trim().ifEmpty { phone }
                 val photo = if (file.exists()) file.name else null
                 val p = Place(phone, name, loc.latitude, loc.longitude, photo)
@@ -1582,7 +1638,8 @@ class MainActivity : AppCompatActivity() {
                     db.getPlace(phone)?.let { showPlace(it) }
                 }
             }
-            .setNegativeButton("Hủy") { _, _ -> file.delete() }
+            .setNegativeButton("Hủy") { _, _ -> saveDlgPhone = null; file.delete() }
+            .setOnCancelListener { saveDlgPhone = null; file.delete() }
             .show()
     }
 
@@ -2167,6 +2224,14 @@ class MainActivity : AppCompatActivity() {
         pickPlace("Tất cả vị trí đã lưu (${l.size})", l)
     }
 
+    private class RowHolder(val tv: TextView, val box: FrameLayout, val iv: ImageView, val cam: TextView) {
+        var place: Place? = null
+        var wantPath: String? = null
+    }
+
+    private val thumbCache = android.util.LruCache<String, Bitmap>(80)
+    private val thumbExec = Executors.newSingleThreadExecutor()
+
     /** Danh sách vị trí: mỗi dòng có ô ảnh bên phải (ảnh đầu tiên, hoặc 📷 nếu chưa có ảnh). */
     private fun pickPlace(title: String, list: List<Place>) {
         lateinit var dlg: AlertDialog
@@ -2176,37 +2241,66 @@ class MainActivity : AppCompatActivity() {
             override fun getItemId(position: Int): Long = position.toLong()
             override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
                 val p = list[position]
-                val row = LinearLayout(this@MainActivity)
-                row.orientation = LinearLayout.HORIZONTAL
-                row.gravity = Gravity.CENTER_VERTICAL
-                row.setPadding(dp(16), dp(8), dp(12), dp(8))
-                val tv = TextView(this@MainActivity)
-                tv.text = "${p.name} – ${p.phone}"
-                tv.textSize = 16f
-                tv.setTextColor(Color.BLACK)
-                row.addView(tv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-
-                val files = photoFiles(p)
-                val box = FrameLayout(this@MainActivity)
-                box.setBackgroundColor(Color.parseColor("#EEEEEE"))
-                box.setOnClickListener {
-                    dlg.dismiss()
-                    showPlace(p)
-                    if (files.isEmpty()) openCapturePage(p) else openViewer(p)
-                }
-                if (files.isNotEmpty()) {
+                val h: RowHolder
+                val row: View
+                if (convertView == null) {
+                    val r = LinearLayout(this@MainActivity)
+                    r.orientation = LinearLayout.HORIZONTAL
+                    r.gravity = Gravity.CENTER_VERTICAL
+                    r.setPadding(dp(16), dp(8), dp(12), dp(8))
+                    val tv = TextView(this@MainActivity)
+                    tv.textSize = 16f
+                    tv.setTextColor(Color.BLACK)
+                    r.addView(tv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                    val box = FrameLayout(this@MainActivity)
+                    box.setBackgroundColor(Color.parseColor("#EEEEEE"))
                     val iv = ImageView(this@MainActivity)
                     iv.scaleType = ImageView.ScaleType.CENTER_CROP
-                    iv.setImageBitmap(loadPhoto(files.first(), 200))
                     box.addView(iv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-                } else {
                     val cam = TextView(this@MainActivity)
                     cam.text = "📷"
                     cam.textSize = 22f
                     cam.gravity = Gravity.CENTER
                     box.addView(cam, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                    r.addView(box, LinearLayout.LayoutParams(dp(56), dp(56)))
+                    h = RowHolder(tv, box, iv, cam)
+                    box.setOnClickListener {
+                        val pl = h.place ?: return@setOnClickListener
+                        dlg.dismiss()
+                        showPlace(pl)
+                        if (photoFiles(pl).isEmpty()) openCapturePage(pl) else openViewer(pl)
+                    }
+                    r.tag = h
+                    row = r
+                } else {
+                    row = convertView
+                    h = convertView.tag as RowHolder
                 }
-                row.addView(box, LinearLayout.LayoutParams(dp(56), dp(56)))
+                h.place = p
+                h.tv.text = "${p.name} – ${p.phone}"
+                // Ảnh nhỏ: lấy từ cache hoặc đọc ở luồng nền, không đọc file trên luồng giao diện
+                val first = p.photos.firstOrNull()
+                val path = first?.let { File(File(filesDir, "photos"), it).path }
+                val cached = path?.let { thumbCache.get(it) }
+                if (cached != null) {
+                    h.iv.setImageBitmap(cached); h.iv.visibility = View.VISIBLE; h.cam.visibility = View.GONE
+                } else {
+                    h.iv.setImageDrawable(null); h.iv.visibility = View.GONE; h.cam.visibility = View.VISIBLE
+                    if (path != null) {
+                        h.wantPath = path
+                        thumbExec.execute {
+                            val f = File(path)
+                            val bmp = if (f.exists()) loadPhoto(f, 200) else null
+                            if (bmp != null) thumbCache.put(path, bmp)
+                            runOnUiThread {
+                                if (bmp != null && h.wantPath == path) {
+                                    h.iv.setImageBitmap(bmp); h.iv.visibility = View.VISIBLE; h.cam.visibility = View.GONE
+                                }
+                            }
+                        }
+                    }
+                }
+                if (path == null) h.wantPath = null
                 return row
             }
         }
@@ -2220,6 +2314,16 @@ class MainActivity : AppCompatActivity() {
     // ------------------------------------------------------------------ tạo chuyến đi
 
     private fun routePrefs() = getSharedPreferences("route", MODE_PRIVATE)
+
+    /** Xóa khóa order_/num_ của các ngày cũ để SharedPreferences không phình mãi. */
+    private fun pruneOldRoutePrefs() {
+        val sp = routePrefs()
+        val t = today()
+        val old = sp.all.keys.filter {
+            (it.startsWith("order_") && it != "order_$t") || (it.startsWith("num_") && it != "num_$t")
+        }
+        if (old.isNotEmpty()) sp.edit().apply { old.forEach { remove(it) } }.apply()
+    }
 
     /** Thứ tự các số của chuyến đi hôm nay, lưu lại để tạo lại chuyến không bị đổi thứ tự. */
     private fun savedPhones(): List<String> =
@@ -2484,7 +2588,7 @@ class MainActivity : AppCompatActivity() {
             val cosLat = Math.cos(Math.toRadians(midLat)).coerceAtLeast(0.05)
             val earth = 2 * Math.PI * 6378137.0
             // hai điểm thẳng hàng theo chiều dọc: d mét phải đúng bằng visH điểm ảnh
-            val zoom = (Math.log(d * 256.0 / (earth * cosLat * visH)) / Math.log(2.0))
+            val zoom = (Math.log(earth * cosLat * visH / (d * 256.0)) / Math.log(2.0))
                 .coerceIn(3.0, map.maxZoomLevel)
             val res = earth * cosLat / (256.0 * Math.pow(2.0, zoom)) // mét / điểm ảnh
 

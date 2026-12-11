@@ -189,7 +189,7 @@ class InCallActivity : AppCompatActivity() {
     private fun toggleSpeaker() {
         val s = CallHolder.service ?: return
         val on = s.callAudioState?.route == CallAudioState.ROUTE_SPEAKER
-        s.setAudioRoute(if (on) CallAudioState.ROUTE_EARPIECE else CallAudioState.ROUTE_SPEAKER)
+        s.setAudioRoute(if (on) CallAudioState.ROUTE_WIRED_OR_EARPIECE else CallAudioState.ROUTE_SPEAKER)
     }
 
     @Suppress("DEPRECATION")

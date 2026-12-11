@@ -49,7 +49,7 @@ object Updater {
             c.instanceFollowRedirects = true
             c.setRequestProperty("User-Agent", "ViTriSo/1.0")
             try {
-                if (c.responseCode != 200) return false
+                if (c.responseCode != 200) { out.delete(); return false }
                 val total = c.contentLengthLong
                 var done = 0L
                 var last = -1
@@ -71,11 +71,12 @@ object Updater {
                         }
                     }
                 }
-                out.length() > 0
+                if (total > 0) done == total && out.length() == total else out.length() > 0
             } finally {
                 c.disconnect()
             }
         } catch (e: Exception) {
+            out.delete()
             false
         }
     }

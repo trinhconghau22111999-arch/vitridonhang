@@ -66,8 +66,14 @@ class DialerActivity : AppCompatActivity() {
         return b
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("number", sb.toString())
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        savedInstanceState?.getString("number")?.let { sb.append(it) }
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
         root.setBackgroundColor(Color.WHITE)
@@ -78,6 +84,7 @@ class DialerActivity : AppCompatActivity() {
         tvNumber.gravity = Gravity.CENTER
         tvNumber.setTextColor(Color.BLACK)
         tvNumber.hint = "Nhập số"
+        tvNumber.text = sb.toString()
         root.addView(
             tvNumber,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(80))
