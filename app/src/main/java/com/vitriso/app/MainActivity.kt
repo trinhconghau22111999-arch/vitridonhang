@@ -960,7 +960,8 @@ class MainActivity : AppCompatActivity() {
     private fun scanOptions(): ScanOptions = ScanOptions()
         .setPrompt((if (trackCode == null) "Quét mã lần 1" else "Quét mã lần 2 để xác nhận") + " · ${trackName ?: ""}")
         .setBeepEnabled(true)
-        .setOrientationLocked(false)
+        .setOrientationLocked(true)
+        .setCaptureActivity(PortraitCaptureActivity::class.java)
 
     private fun launchScan() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {

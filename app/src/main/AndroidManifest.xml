@@ -105,5 +105,15 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+
+        <!-- Màn hình quét mã (QR / mã vạch), luôn dọc -->
+        <activity
+            android:name=".PortraitCaptureActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:stateNotNeeded="true"
+            android:theme="@style/zxing_CaptureTheme"
+            android:clearTaskOnLaunch="true"
+            android:windowSoftInputMode="stateAlwaysHidden" />
     </application>
 </manifest>
