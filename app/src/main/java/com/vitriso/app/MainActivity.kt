@@ -247,14 +247,15 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val cfg = Configuration.getInstance()
-        cfg.userAgentValue = "ViTriSo/1.0 ($packageName; Android)"
+        cfg.userAgentValue = "ViTriSo/1.0 ($packageName; Android ${Build.VERSION.RELEASE})"
         val base = File(cacheDir, "osmdroid")
         cfg.osmdroidBasePath = base
         cfg.osmdroidTileCache = File(base, "tiles")
-        // Cache ảnh bản đồ lớn hơn và tải nhiều ô song song: mở lại vùng đã xem sẽ nhanh hơn nhiều
+        // Cache ảnh bản đồ lớn; máy chủ OSM chỉ cho tối đa 2 kết nối tải ô song song,
+        // vượt quá sẽ bị chặn (HTTP 429/403) -> bản đồ chỉ còn nền lưới xám
         cfg.tileFileSystemCacheMaxBytes = 300L * 1024 * 1024
         cfg.tileFileSystemCacheTrimBytes = 250L * 1024 * 1024
-        cfg.tileDownloadThreads = 8
+        cfg.tileDownloadThreads = 2
         cfg.tileFileSystemThreads = 8
 
         db = Db(this)
