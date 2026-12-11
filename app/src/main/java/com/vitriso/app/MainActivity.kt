@@ -177,6 +177,16 @@ class MainActivity : AppCompatActivity() {
         if (code != null) onScanned(code)
     }
 
+    // Quét mã để tìm vị trí giao: mã đã gắn vào vị trí nào thì mở vị trí đó
+    private val findScanLauncher = registerForActivityResult(ScanContract()) { result ->
+        val code = result.contents?.trim()
+        if (!code.isNullOrEmpty()) onFindScanned(code)
+    }
+
+    private val findPermLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) findScanLauncher.launch(findScanOptions()) else toast("Cần quyền camera để quét mã")
+    }
+
     private val cameraPermLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) scanLauncher.launch(scanOptions()) else toast("Cần quyền camera để quét mã")
     }
@@ -365,6 +375,13 @@ class MainActivity : AppCompatActivity() {
             etPhone,
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         )
+        val bQr = Button(this)
+        bQr.text = "▦ QR"
+        bQr.textSize = 12f
+        bQr.isAllCaps = false
+        bQr.minWidth = 0
+        bQr.setOnClickListener { launchFindScan() }
+        top.addView(bQr)
         val bFind = Button(this)
         bFind.text = "Tìm"
         bFind.setOnClickListener { handleText(etPhone.text.toString()) }
@@ -1131,6 +1148,37 @@ class MainActivity : AppCompatActivity() {
         } else {
             cameraPermLauncher.launch(Manifest.permission.CAMERA)
         }
+    }
+
+    private fun findScanOptions(): ScanOptions = ScanOptions()
+        .setPrompt("Quét mã để tìm vị trí giao")
+        .setBeepEnabled(true)
+        .setOrientationLocked(true)
+        .setCaptureActivity(PortraitCaptureActivity::class.java)
+
+    private fun launchFindScan() {
+        cancelCaptureIfOpen()
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            findScanLauncher.launch(findScanOptions())
+        } else {
+            findPermLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    private fun onFindScanned(code: String) {
+        val phones = db.phonesByCode(code)
+        if (phones.isEmpty()) {
+            toast("Mã $code chưa gắn vào vị trí nào")
+            return
+        }
+        if (phones.size > 1) {
+            val places = phones.mapNotNull { db.getPlace(it) }
+            if (places.size > 1) {
+                pickPlace("Mã $code gắn với ${places.size} vị trí", places)
+                return
+            }
+        }
+        handleText(phones[0])
     }
 
     private fun startTracking() {

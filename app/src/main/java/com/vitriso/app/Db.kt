@@ -97,6 +97,20 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "vitriso.db", null, 3) {
             "SELECT 1 FROM tracking WHERE phone=? AND code=?", arrayOf(phone, code)
         ).use { c -> c.moveToFirst() }
 
+    /** Các số (vị trí) đã gắn mã này, mới gắn gần nhất đứng đầu. */
+    fun phonesByCode(code: String): List<String> {
+        val out = ArrayList<String>()
+        readableDatabase.rawQuery(
+            "SELECT phone FROM tracking WHERE code=? ORDER BY id DESC", arrayOf(code)
+        ).use { c ->
+            while (c.moveToNext()) {
+                val p = c.getString(0)
+                if (p !in out) out.add(p)
+            }
+        }
+        return out
+    }
+
     fun trackingOf(phone: String): List<Tracking> {
         val out = ArrayList<Tracking>()
         readableDatabase.rawQuery(
