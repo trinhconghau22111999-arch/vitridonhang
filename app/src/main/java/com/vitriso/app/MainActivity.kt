@@ -1185,8 +1185,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun autoSelectNearby(loc: Location) {
-        // Đang quét mã cho một vị trí thì không đổi vị trí đang hiện
-        if (trackPhone != null) return
+        // Đang quét mã hoặc chụp ảnh cho một vị trí thì không đổi vị trí đang hiện
+        if (trackPhone != null || captureFor != null) return
         // Đang mở trang khác (số chưa lưu, chụp ảnh, xem ảnh) thì chưa đổi
         if (unsavedPage.visibility == View.VISIBLE || photoPage.visibility == View.VISIBLE ||
             photoViewer.visibility == View.VISIBLE
