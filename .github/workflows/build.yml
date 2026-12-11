@@ -1,0 +1,48 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+
+      - name: Build APK (đã ký, versionCode = số lần build)
+        run: gradle assembleDebug --no-daemon
+
+      - name: Đặt tên APK theo phiên bản
+        run: |
+          VER="1.0.${{ github.run_number }}"
+          cp app/build/outputs/apk/debug/app-debug.apk "ViTriSo-v${VER}.apk"
+          echo "VER=${VER}" >> "$GITHUB_ENV"
+
+      - name: Upload APK (Artifacts)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ViTriSo-apk
+          path: ViTriSo-v*.apk
+
+      - name: Tạo bản phát hành (Release) để tải APK trực tiếp
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v${VER}" "ViTriSo-v${VER}.apk" \
+            --title "Vị Trí Số v${VER}" \
+            --notes "Bản build số ${{ github.run_number }} từ commit ${{ github.sha }}" \
+            --target "${{ github.sha }}"

@@ -1,0 +1,85 @@
+package com.vitriso.app
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+
+data class Place(val phone: String, val name: String, val lat: Double, val lng: Double)
+
+/**
+ * places: lưu vĩnh viễn, mỗi số điện thoại chỉ một dòng.
+ * visits: các ngày mà số đó được tra cứu (dùng để đánh dấu theo ngày).
+ */
+class Db(ctx: Context) : SQLiteOpenHelper(ctx, "vitriso.db", null, 1) {
+
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE places(phone TEXT PRIMARY KEY, name TEXT NOT NULL, " +
+                "lat REAL NOT NULL, lng REAL NOT NULL, created INTEGER NOT NULL)"
+        )
+        db.execSQL(
+            "CREATE TABLE visits(phone TEXT NOT NULL, day TEXT NOT NULL, PRIMARY KEY(phone, day))"
+        )
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+
+    private fun readPlaces(sql: String, args: Array<String>): List<Place> {
+        val out = ArrayList<Place>()
+        readableDatabase.rawQuery(sql, args).use { c ->
+            while (c.moveToNext()) {
+                out.add(Place(c.getString(0), c.getString(1), c.getDouble(2), c.getDouble(3)))
+            }
+        }
+        return out
+    }
+
+    fun getPlace(phone: String): Place? =
+        readPlaces("SELECT phone,name,lat,lng FROM places WHERE phone=?", arrayOf(phone)).firstOrNull()
+
+    /** Trả về false nếu số đã tồn tại (không ghi đè). */
+    fun insertPlace(p: Place): Boolean {
+        val cv = ContentValues()
+        cv.put("phone", p.phone)
+        cv.put("name", p.name)
+        cv.put("lat", p.lat)
+        cv.put("lng", p.lng)
+        cv.put("created", System.currentTimeMillis())
+        return writableDatabase.insertWithOnConflict("places", null, cv, SQLiteDatabase.CONFLICT_IGNORE) != -1L
+    }
+
+    fun updateName(phone: String, name: String) {
+        val cv = ContentValues()
+        cv.put("name", name)
+        writableDatabase.update("places", cv, "phone=?", arrayOf(phone))
+    }
+
+    /** Trả về true nếu hôm nay số này chưa được đánh dấu trước đó. */
+    fun markVisit(phone: String, day: String): Boolean {
+        val cv = ContentValues()
+        cv.put("phone", phone)
+        cv.put("day", day)
+        return writableDatabase.insertWithOnConflict("visits", null, cv, SQLiteDatabase.CONFLICT_IGNORE) != -1L
+    }
+
+    fun unmarkVisit(phone: String, day: String) {
+        writableDatabase.delete("visits", "phone=? AND day=?", arrayOf(phone, day))
+    }
+
+    fun isMarked(phone: String, day: String): Boolean {
+        return readableDatabase.rawQuery(
+            "SELECT 1 FROM visits WHERE phone=? AND day=?", arrayOf(phone, day)
+        ).use { c -> c.moveToFirst() }
+    }
+
+    fun todayPlaces(day: String): List<Place> = readPlaces(
+        "SELECT p.phone,p.name,p.lat,p.lng FROM places p JOIN visits v ON v.phone=p.phone " +
+            "WHERE v.day=? ORDER BY v.rowid",
+        arrayOf(day)
+    )
+
+    fun allPlaces(): List<Place> = readPlaces(
+        "SELECT phone,name,lat,lng FROM places ORDER BY name COLLATE NOCASE", emptyArray()
+    )
+}
