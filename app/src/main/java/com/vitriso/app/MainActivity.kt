@@ -83,6 +83,7 @@ class MainActivity : AppCompatActivity() {
     private var trackPhone: String? = null
     private var trackCode: String? = null
     private var trackPhoto: File? = null
+    private var trackName: String? = null
     private lateinit var etPhone: EditText
     private lateinit var tvInfo: TextView
     private lateinit var rowPlace: LinearLayout
@@ -952,7 +953,7 @@ class MainActivity : AppCompatActivity() {
     // ------------------------------------------------------------------ quét mã vận đơn
 
     private fun scanOptions(): ScanOptions = ScanOptions()
-        .setPrompt(if (trackCode == null) "Quét mã lần 1" else "Quét mã lần 2 để xác nhận")
+        .setPrompt((if (trackCode == null) "Quét mã lần 1" else "Quét mã lần 2 để xác nhận") + " · ${trackName ?: ""}")
         .setBeepEnabled(true)
         .setOrientationLocked(false)
 
@@ -973,6 +974,7 @@ class MainActivity : AppCompatActivity() {
         }
         resetTrack(keepPhoto = false)
         trackPhone = p.phone
+        trackName = p.name
         launchScan()
     }
 
@@ -1023,7 +1025,7 @@ class MainActivity : AppCompatActivity() {
         }
         AlertDialog.Builder(this)
             .setTitle("Đã quét lần 1: $trackCode")
-            .setMessage("Quét lần 2 để xác nhận đúng mã.")
+            .setMessage("Vị trí: $trackName\nQuét lần 2 để xác nhận đúng mã.")
             .setCancelable(false)
             .setPositiveButton("Quét lần 2") { _, _ -> launchScan() }
             .setNegativeButton("Hủy") { _, _ -> resetTrack(keepPhoto = false) }
@@ -1048,6 +1050,7 @@ class MainActivity : AppCompatActivity() {
         trackPhone = null
         trackCode = null
         trackPhoto = null
+        trackName = null
     }
 
     private fun updateTrackButton() {
@@ -1182,6 +1185,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun autoSelectNearby(loc: Location) {
+        // Đang quét mã cho một vị trí thì không đổi vị trí đang hiện
+        if (trackPhone != null) return
         // Đang mở trang khác (số chưa lưu, chụp ảnh, xem ảnh) thì chưa đổi
         if (unsavedPage.visibility == View.VISIBLE || photoPage.visibility == View.VISIBLE ||
             photoViewer.visibility == View.VISIBLE
