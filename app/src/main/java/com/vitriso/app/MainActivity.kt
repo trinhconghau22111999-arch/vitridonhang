@@ -241,7 +241,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val cfg = Configuration.getInstance()
-        cfg.userAgentValue = packageName
+        cfg.userAgentValue = "ViTriSo/1.0 ($packageName; Android)"
         val base = File(cacheDir, "osmdroid")
         cfg.osmdroidBasePath = base
         cfg.osmdroidTileCache = File(base, "tiles")
@@ -335,7 +335,7 @@ class MainActivity : AppCompatActivity() {
         rotationOverlay.isEnabled = true
         map.overlays.add(rotationOverlay)
         map.zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
-        map.maxZoomLevel = 20.0
+        map.maxZoomLevel = 19.0 // bản đồ OSM chỉ có ảnh đến mức 19 (50x); vượt quá là mất hết ảnh
         map.controller.setZoom(baseZoom)
         map.controller.setCenter(GeoPoint(10.0452, 105.7469))
         root.addView(
@@ -1779,7 +1779,7 @@ class MainActivity : AppCompatActivity() {
             .create()
         val row = LinearLayout(this)
         row.orientation = LinearLayout.HORIZONTAL
-        for (x in listOf(1.0, 2.0, 5.0, 10.0, 25.0, 50.0, 100.0)) {
+        for (x in listOf(1.0, 2.0, 5.0, 10.0, 25.0, 50.0)) {
             val b = Button(this)
             b.text = fmtX(x)
             b.textSize = 12f
