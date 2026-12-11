@@ -356,7 +356,15 @@ class MainActivity : AppCompatActivity() {
 
     private val tileSources: List<OnlineTileSourceBase> = listOf(
         TplSource("OSM", 19, arrayOf("https://tile.openstreetmap.org/{z}/{x}/{y}.png")),
-        // OSM Pháp: cùng dữ liệu OSM, không cần API key, dự phòng khi OSM chính từ chối app
+        // OSM bản Đức: cùng kiểu bản đồ chuẩn OSM, dự phòng khi máy chủ chính từ chối
+        TplSource(
+            "OSMDe", 19,
+            arrayOf(
+                "https://a.tile.openstreetmap.de/{z}/{x}/{y}.png",
+                "https://b.tile.openstreetmap.de/{z}/{x}/{y}.png",
+                "https://c.tile.openstreetmap.de/{z}/{x}/{y}.png"
+            )
+        ),
         TplSource(
             "OSMFrance", 19,
             arrayOf(
@@ -376,31 +384,36 @@ class MainActivity : AppCompatActivity() {
         val ua = Configuration.getInstance().userAgentValue
         Thread {
             var chosen: OnlineTileSourceBase? = null
-            for (src in tileSources) {
-                val url = src.getTileURLString(MapTileIndex.getTileIndex(6, 51, 31))
-                try {
-                    val c = URL(url).openConnection() as java.net.HttpURLConnection
-                    c.connectTimeout = 6000
-                    c.readTimeout = 6000
-                    c.setRequestProperty("User-Agent", ua)
-                    val ok = try {
-                        c.responseCode == 200 && (c.contentType ?: "").startsWith("image")
-                    } finally {
-                        c.disconnect()
+            // Thử 2 vòng (mạng 4G chậm có thể làm 1 lần thử OSM chính bị lỡ), nguồn đầu danh sách = OSM chuẩn được ưu tiên
+            outer@ for (round in 1..2) {
+                for (src in tileSources) {
+                    val url = src.getTileURLString(MapTileIndex.getTileIndex(6, 51, 31))
+                    try {
+                        val c = URL(url).openConnection() as java.net.HttpURLConnection
+                        c.connectTimeout = 10000
+                        c.readTimeout = 10000
+                        c.setRequestProperty("User-Agent", ua)
+                        val ok = try {
+                            c.responseCode == 200 && (c.contentType ?: "").startsWith("image")
+                        } finally {
+                            c.disconnect()
+                        }
+                        if (ok) {
+                            chosen = src
+                            break@outer
+                        }
+                    } catch (e: Exception) {
                     }
-                    if (ok) {
-                        chosen = src
-                        break
-                    }
-                } catch (e: Exception) {
                 }
             }
             val pick = chosen
-            if (pick != null && pick !== tileSources[0]) {
-                runOnUiThread {
+            runOnUiThread {
+                if (pick != null && pick !== tileSources[0]) {
                     map.setTileSource(pick)
                     map.invalidate()
                 }
+                // chỉ báo khi không dùng được OSM chuẩn, để biết đang dùng nguồn dự phòng nào
+                if (pick !== tileSources[0]) toast("Nguồn bản đồ: " + (pick?.name() ?: "không tải được"))
             }
         }.start()
     }
