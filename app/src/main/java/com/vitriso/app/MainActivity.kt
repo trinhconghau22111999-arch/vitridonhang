@@ -76,6 +76,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var rotationOverlay: RotationGestureOverlay
     private lateinit var btnDefault: Button
     private lateinit var btnDeliver: Button
+    private lateinit var tvTitle: TextView
+    private lateinit var btnEdit: Button
+    private lateinit var btnDirections: Button
     private lateinit var rowTrack: LinearLayout
     private lateinit var btnTrackScan: Button
     private lateinit var btnTrackList: Button
@@ -386,54 +389,70 @@ class MainActivity : AppCompatActivity() {
             tvPhotoCount,
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.END)
         )
-        infoRow = LinearLayout(this)
-        infoRow.orientation = LinearLayout.HORIZONTAL
-        infoRow.gravity = Gravity.TOP
+        // Tên địa điểm với nút Sửa tên bên phải; bên dưới là thông tin; ô ảnh bên phải
+        val leftCol = LinearLayout(this)
+        leftCol.orientation = LinearLayout.VERTICAL
+        val nameRow = LinearLayout(this)
+        nameRow.orientation = LinearLayout.HORIZONTAL
+        nameRow.gravity = Gravity.CENTER_VERTICAL
+        tvTitle = TextView(this)
+        tvTitle.textSize = 16f
+        tvTitle.setTextColor(Color.BLACK)
+        nameRow.addView(tvTitle, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        btnEdit = btn("Sửa tên", 1f) { editName() }
+        btnEdit.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        btnEdit.visibility = View.GONE
+        nameRow.addView(btnEdit)
+        leftCol.addView(nameRow)
         tvInfo = TextView(this)
         tvInfo.textSize = 14f
         tvInfo.setTextColor(Color.BLACK)
         val sv = ScrollView(this)
         sv.addView(tvInfo)
-        infoRow.addView(sv, LinearLayout.LayoutParams(0, dp(120), 1f))
+        leftCol.addView(sv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(100)))
+        infoRow = LinearLayout(this)
+        infoRow.orientation = LinearLayout.HORIZONTAL
+        infoRow.gravity = Gravity.TOP
+        infoRow.addView(leftCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         infoRow.addView(photoBox, LinearLayout.LayoutParams(dp(120), dp(90)))
         bottom.addView(infoRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
+        // Hàng trên: Gọi | Mã
         rowPlace = LinearLayout(this)
         rowPlace.orientation = LinearLayout.HORIZONTAL
         rowPlace.visibility = View.GONE
-        rowPlace.addView(btn("Chỉ đường", 1f) { directions() })
-        rowPlace.addView(btn("Sửa tên", 1f) { editName() })
-        rowPlace.addView(btn("Gọi", 0.7f) { callSelected() })
+        rowPlace.addView(btn("Gọi", 1f) { callSelected() })
+        btnTrackList = btn("📋 Mã (0)", 1f) { showTrackingList() }
+        rowPlace.addView(btnTrackList)
         bottom.addView(rowPlace)
 
+        // Hàng hai: Quét mã | Đã giao
         rowTrack = LinearLayout(this)
         rowTrack.orientation = LinearLayout.HORIZONTAL
         rowTrack.visibility = View.GONE
         btnTrackScan = btn("📦 Quét mã", 1f) { startTracking() }
-        btnTrackList = btn("📋 Mã (0)", 1f) { showTrackingList() }
         rowTrack.addView(btnTrackScan)
-        rowTrack.addView(btnTrackList)
+        btnDeliver = btn("✔ Đã giao", 1f) { deliverSelected() }
+        btnDeliver.visibility = View.GONE
+        rowTrack.addView(btnDeliver)
         bottom.addView(rowTrack)
+
+        // Hàng cuối: Chỉ đường | Tạo chuyến đi | Tất cả | Bàn phím
+        val rowMain = LinearLayout(this)
+        rowMain.orientation = LinearLayout.HORIZONTAL
+        btnDirections = btn("Chỉ đường", 1f) { directions() }
+        btnDirections.visibility = View.GONE
+        rowMain.addView(btnDirections)
+        rowMain.addView(btn("Tạo chuyến đi", 2f) { computeRoute() })
+        rowMain.addView(btn("Tất cả", 1f) { showAll() })
+        rowMain.addView(btn("Bàn phím", 1f) { startActivity(Intent(this, DialerActivity::class.java)) })
+        bottom.addView(rowMain)
 
         btnDefault = btn("Đặt làm app gọi mặc định", 1f) { setAsDefault() }
         btnDefault.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         )
         bottom.addView(btnDefault)
-
-        btnDeliver = btn("✔ Đã giao", 1f) { deliverSelected() }
-        btnDeliver.layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        )
-        btnDeliver.visibility = View.GONE
-        bottom.addView(btnDeliver)
-
-        val rowMain = LinearLayout(this)
-        rowMain.orientation = LinearLayout.HORIZONTAL
-        rowMain.addView(btn("Tạo chuyến đi", 2f) { computeRoute() })
-        rowMain.addView(btn("Tất cả", 1f) { showAll() })
-        rowMain.addView(btn("Bàn phím", 1f) { startActivity(Intent(this, DialerActivity::class.java)) })
-        bottom.addView(rowMain)
 
         root.addView(
             bottom,
@@ -1167,6 +1186,8 @@ class MainActivity : AppCompatActivity() {
         dirInfo = null
         rowPlace.visibility = View.VISIBLE
         rowTrack.visibility = View.VISIBLE
+        btnEdit.visibility = View.VISIBLE
+        btnDirections.visibility = View.VISIBLE
         updateTrackButton()
         btnDeliver.visibility = if (db.isMarked(p.phone, today())) View.VISIBLE else View.GONE
         if (moveMap) {
@@ -1242,8 +1263,9 @@ class MainActivity : AppCompatActivity() {
     private fun updateInfo() {
         val sb = StringBuilder()
         val p = selected
+        tvTitle.text = if (p != null) "📍 ${p.name}" else ""
         if (p != null) {
-            sb.append("📍 ").append(p.name).append("\n☎ ").append(p.phone).append("\n")
+            sb.append("☎ ").append(p.phone).append("\n")
             val l = curLoc
             if (l != null) {
                 val d = Geo.haversine(l.latitude, l.longitude, p.lat, p.lng)
