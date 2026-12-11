@@ -9,6 +9,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.graphics.Canvas
@@ -376,7 +379,7 @@ class MainActivity : AppCompatActivity() {
         )
         tvNoPhoto = TextView(this)
         tvNoPhoto.text = "📷"
-        tvNoPhoto.textSize = 36f
+        tvNoPhoto.textSize = 24f
         tvNoPhoto.gravity = Gravity.CENTER
         photoBox.addView(
             tvNoPhoto,
@@ -400,7 +403,7 @@ class MainActivity : AppCompatActivity() {
         nameRow.gravity = Gravity.CENTER_VERTICAL
         tvTitle = TextView(this)
         tvTitle.textSize = 16f
-        tvTitle.setTextColor(Color.BLACK)
+        tvTitle.setTextColor(Color.parseColor("#2E7D32"))
         nameRow.addView(tvTitle, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         btnEdit = btn("Sửa tên", 1f) { editName() }
         btnEdit.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -417,7 +420,7 @@ class MainActivity : AppCompatActivity() {
         infoRow.orientation = LinearLayout.HORIZONTAL
         infoRow.gravity = Gravity.TOP
         infoRow.addView(leftCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        infoRow.addView(photoBox, LinearLayout.LayoutParams(dp(120), dp(90)))
+        infoRow.addView(photoBox, LinearLayout.LayoutParams(dp(84), dp(63)))
         bottom.addView(infoRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         // Hàng trên: Gọi | Mã
@@ -1264,21 +1267,28 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateInfo() {
-        val sb = StringBuilder()
+        val ssb = SpannableStringBuilder()
+        fun add(text: String, color: Int? = null) {
+            val start = ssb.length
+            ssb.append(text)
+            if (color != null) {
+                ssb.setSpan(ForegroundColorSpan(color), start, ssb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        }
         val p = selected
         tvTitle.text = if (p != null) "📍 ${p.name}" else ""
         if (p != null) {
-            sb.append("☎ ").append(p.phone).append("\n")
+            add("☎ ${p.phone}\n", Color.parseColor("#D32F2F"))
             val l = curLoc
             if (l != null) {
                 val d = Geo.haversine(l.latitude, l.longitude, p.lat, p.lng)
-                sb.append("Cách bạn ").append(fmtDist(d)).append(" (đường chim bay)\n")
+                add("Cách bạn ${fmtDist(d)} (đường chim bay)\n", Color.parseColor("#F9A825"))
             } else {
-                sb.append("Chưa có vị trí hiện tại của bạn\n")
+                add("Chưa có vị trí hiện tại của bạn\n")
             }
-            dirInfo?.let { sb.append(it).append("\n") }
+            dirInfo?.let { add("$it\n") }
         } else {
-            sb.append(
+            add(
                 "Bôi chọn một số điện thoại ở bất kỳ app nào rồi chọn \"Lưu vị trí\", " +
                     "hoặc nhập số ở ô phía trên.\n"
             )
@@ -1286,13 +1296,13 @@ class MainActivity : AppCompatActivity() {
         val order = routeOrder
         val legs = routeLegs
         if (order != null && legs != null) {
-            sb.append("\n🔴 Tuyến ngắn nhất hôm nay: ").append(fmtDist(routeTotal))
-                .append(if (routeByRoad) " (theo đường)" else " (chim bay)").append("\n")
+            add("\n🔴 Tuyến ngắn nhất hôm nay: ${fmtDist(routeTotal)}" +
+                (if (routeByRoad) " (theo đường)" else " (chim bay)") + "\n")
             order.forEachIndexed { i, pl ->
-                sb.append("${i + 1}. ${pl.name} (${pl.phone}) +${fmtDist(legs[i])}\n")
+                add("${i + 1}. ${pl.name} (${pl.phone}) +${fmtDist(legs[i])}\n")
             }
         }
-        tvInfo.text = sb.toString()
+        tvInfo.text = ssb
     }
 
     private fun callSelected() {
