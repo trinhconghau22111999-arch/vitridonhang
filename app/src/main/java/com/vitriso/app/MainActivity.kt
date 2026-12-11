@@ -786,6 +786,26 @@ class MainActivity : AppCompatActivity() {
         routeLine = null
     }
 
+    private fun dot(color: Int, label: String): Bitmap {
+        val s = dp(34)
+        val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.color = Color.WHITE
+        c.drawCircle(s / 2f, s / 2f, s / 2f, p)
+        p.color = color
+        c.drawCircle(s / 2f, s / 2f, s / 2f - dp(3), p)
+        if (label.isNotEmpty()) {
+            p.color = Color.WHITE
+            p.textSize = dp(15).toFloat()
+            p.textAlign = Paint.Align.CENTER
+            p.isFakeBoldText = true
+            val y = s / 2f - (p.descent() + p.ascent()) / 2f
+            c.drawText(label, s / 2f, y, p)
+        }
+        return bmp
+    }
+
     private fun addMarker(pos: GeoPoint, color: Int, label: String, place: Place?) {
         val m = Marker(map)
         m.position = pos
@@ -1109,7 +1129,7 @@ class MainActivity : AppCompatActivity() {
             // độ vĩ trên mỗi điểm ảnh, lấy cạnh nào chặt hơn (cao hay rộng)
             val perPx = max(spanLat / visH, spanLng * cosLat / visW)
             val perPxLng = perPx / cosLat
-            val north = (box.latNorth + perPx * (topH + pad)).coerceAtMost(85.0)
+            val north = (box.latNorth + perPx * pad).coerceAtMost(85.0)
             val south = (box.latSouth - perPx * (botH + pad)).coerceAtLeast(-85.0)
             val east = box.lonEast + perPxLng * pad
             val west = box.lonWest - perPxLng * pad
