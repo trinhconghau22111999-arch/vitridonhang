@@ -250,13 +250,14 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         val cfg = Configuration.getInstance()
         cfg.userAgentValue = "ViTriSo/1.0 ($packageName; Android ${Build.VERSION.RELEASE})"
-        val base = File(cacheDir, "osmdroid")
+        val base = File(filesDir, "osmdroid") // filesDir: hệ thống không tự xóa như cacheDir
         cfg.osmdroidBasePath = base
         cfg.osmdroidTileCache = File(base, "tiles")
         // Cache ảnh bản đồ lớn; máy chủ OSM chỉ cho tối đa 2 kết nối tải ô song song,
         // vượt quá sẽ bị chặn (HTTP 429/403) -> bản đồ chỉ còn nền lưới xám
-        cfg.tileFileSystemCacheMaxBytes = 300L * 1024 * 1024
-        cfg.tileFileSystemCacheTrimBytes = 250L * 1024 * 1024
+        cfg.tileFileSystemCacheMaxBytes = 1500L * 1024 * 1024
+        cfg.tileFileSystemCacheTrimBytes = 1300L * 1024 * 1024
+        cfg.expirationOverrideDuration = 90L * 24 * 3600 * 1000 // ô ảnh đã lưu dùng 90 ngày, không tải lại liên tục
         cfg.tileDownloadThreads = 2
         cfg.tileFileSystemThreads = 8
 
@@ -355,6 +356,37 @@ class MainActivity : AppCompatActivity() {
     /** Chỉ dùng 1 nguồn: bản đồ OSM chuẩn. */
     private val osmSource: OnlineTileSourceBase =
         TplSource("OSM", 19, arrayOf("https://tile.openstreetmap.org/{z}/{x}/{y}.png"))
+
+    /** Tải sẵn ô bản đồ quanh tâm màn hình vào máy để dùng khi mạng yếu / không có mạng. */
+    private fun saveMapOffline() {
+        val c = map.mapCenter
+        val center = GeoPoint(c.latitude, c.longitude)
+        val zMin = 12
+        val zMax = 16
+        val radii = intArrayOf(3, 5, 10) // km
+        val cm = org.osmdroid.tileprovider.cachemanager.CacheManager(map)
+        fun box(rKm: Int): BoundingBox {
+            val m = rKm * 1000.0
+            return BoundingBox(
+                center.destinationPoint(m, 0.0).latitude,
+                center.destinationPoint(m, 90.0).longitude,
+                center.destinationPoint(m, 180.0).latitude,
+                center.destinationPoint(m, 270.0).longitude
+            )
+        }
+        val labels = radii.map { r ->
+            val n = cm.possibleTilesInArea(box(r), zMin, zMax)
+            "Bán kính $r km  (~$n ô ảnh, khoảng ${n * 15 / 1024 + 1} MB)"
+        }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Lưu bản đồ quanh giữa màn hình")
+            .setItems(labels) { _, i ->
+                toast("Đang tải bản đồ, giữ app mở và có mạng đến khi xong")
+                cm.downloadAreaAsync(this, box(radii[i]), zMin, zMax)
+            }
+            .setNegativeButton("Hủy", null)
+            .show()
+    }
 
     private fun topBtnLp() =
         LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(34)).apply {
@@ -555,6 +587,12 @@ class MainActivity : AppCompatActivity() {
         rowMain.addView(btn("Tất cả", 1f) { showAll() })
         rowMain.addView(btn("Bàn phím", 1f) { startActivity(Intent(this, DialerActivity::class.java)) })
         bottom.addView(rowMain)
+
+        val btnSaveMap = btn("💾 Lưu bản đồ khu vực này vào máy", 1f) { saveMapOffline() }
+        btnSaveMap.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        bottom.addView(btnSaveMap)
 
         btnDefault = btn("Đặt làm app gọi mặc định", 1f) { setAsDefault() }
         btnDefault.layoutParams = LinearLayout.LayoutParams(
