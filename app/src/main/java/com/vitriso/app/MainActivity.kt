@@ -70,7 +70,6 @@ import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Polyline
 import org.osmdroid.views.overlay.gestures.RotationGestureOverlay
 import java.io.File
-import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -263,7 +262,6 @@ class MainActivity : AppCompatActivity() {
 
         db = Db(this)
         buildUi()
-        probeTileSources()
         updateDeliveredButton()
         refreshMap()
         handleIntent(intent)
@@ -354,69 +352,9 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private val tileSources: List<OnlineTileSourceBase> = listOf(
-        TplSource("OSM", 19, arrayOf("https://tile.openstreetmap.org/{z}/{x}/{y}.png")),
-        // OSM bản Đức: cùng kiểu bản đồ chuẩn OSM, dự phòng khi máy chủ chính từ chối
-        TplSource(
-            "OSMDe", 19,
-            arrayOf(
-                "https://a.tile.openstreetmap.de/{z}/{x}/{y}.png",
-                "https://b.tile.openstreetmap.de/{z}/{x}/{y}.png",
-                "https://c.tile.openstreetmap.de/{z}/{x}/{y}.png"
-            )
-        ),
-        TplSource(
-            "OSMFrance", 19,
-            arrayOf(
-                "https://a.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png",
-                "https://b.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png",
-                "https://c.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png"
-            )
-        ),
-        TplSource(
-            "EsriStreet", 19,
-            arrayOf("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}")
-        )
-    )
-
-    /** Thử tải 1 ô ảnh từ từng nguồn, dùng nguồn đầu tiên hoạt động (OSM hay từ chối app nên có dự phòng). */
-    private fun probeTileSources() {
-        val ua = Configuration.getInstance().userAgentValue
-        Thread {
-            var chosen: OnlineTileSourceBase? = null
-            // Thử 2 vòng (mạng 4G chậm có thể làm 1 lần thử OSM chính bị lỡ), nguồn đầu danh sách = OSM chuẩn được ưu tiên
-            outer@ for (round in 1..2) {
-                for (src in tileSources) {
-                    val url = src.getTileURLString(MapTileIndex.getTileIndex(6, 51, 31))
-                    try {
-                        val c = URL(url).openConnection() as java.net.HttpURLConnection
-                        c.connectTimeout = 10000
-                        c.readTimeout = 10000
-                        c.setRequestProperty("User-Agent", ua)
-                        val ok = try {
-                            c.responseCode == 200 && (c.contentType ?: "").startsWith("image")
-                        } finally {
-                            c.disconnect()
-                        }
-                        if (ok) {
-                            chosen = src
-                            break@outer
-                        }
-                    } catch (e: Exception) {
-                    }
-                }
-            }
-            val pick = chosen
-            runOnUiThread {
-                if (pick != null && pick !== tileSources[0]) {
-                    map.setTileSource(pick)
-                    map.invalidate()
-                }
-                // chỉ báo khi không dùng được OSM chuẩn, để biết đang dùng nguồn dự phòng nào
-                if (pick !== tileSources[0]) toast("Nguồn bản đồ: " + (pick?.name() ?: "không tải được"))
-            }
-        }.start()
-    }
+    /** Chỉ dùng 1 nguồn: bản đồ OSM chuẩn. */
+    private val osmSource: OnlineTileSourceBase =
+        TplSource("OSM", 19, arrayOf("https://tile.openstreetmap.org/{z}/{x}/{y}.png"))
 
     private fun topBtnLp() =
         LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(34)).apply {
@@ -438,7 +376,7 @@ class MainActivity : AppCompatActivity() {
         val root = FrameLayout(this)
 
         map = MapView(this)
-        map.setTileSource(tileSources[0])
+        map.setTileSource(osmSource)
         map.setMultiTouchControls(true)
         rotationOverlay = RotationGestureOverlay(map)
         rotationOverlay.isEnabled = true
