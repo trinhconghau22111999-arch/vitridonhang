@@ -89,6 +89,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnSavePhoto: Button
     private lateinit var photoViewer: FrameLayout
     private lateinit var ivFull: ImageView
+    private lateinit var tvPhotoCount: TextView
+    private lateinit var tvViewCount: TextView
+    private lateinit var btnPrevPhoto: Button
+    private lateinit var btnNextPhoto: Button
+    private lateinit var btnAddPhoto: Button
+    private var viewerFiles: List<File> = emptyList()
+    private var viewerIndex = 0
+    private val MAX_PHOTOS = 3
     private var captureFor: String? = null
     private var captureFile: File? = null
     private lateinit var unsavedPage: LinearLayout
@@ -333,6 +341,16 @@ class MainActivity : AppCompatActivity() {
             tvNoPhoto,
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         )
+        tvPhotoCount = TextView(this)
+        tvPhotoCount.textSize = 12f
+        tvPhotoCount.setTextColor(Color.WHITE)
+        tvPhotoCount.setBackgroundColor(Color.parseColor("#88000000"))
+        tvPhotoCount.setPadding(dp(6), dp(2), dp(6), dp(2))
+        tvPhotoCount.visibility = View.GONE
+        photoBox.addView(
+            tvPhotoCount,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.END)
+        )
         infoRow = LinearLayout(this)
         infoRow.orientation = LinearLayout.HORIZONTAL
         infoRow.gravity = Gravity.TOP
@@ -505,13 +523,62 @@ class MainActivity : AppCompatActivity() {
         photoViewer = FrameLayout(this)
         photoViewer.setBackgroundColor(Color.BLACK)
         photoViewer.visibility = View.GONE
-        photoViewer.setOnClickListener { hidePhotoViewer() }
+        photoViewer.isClickable = true
         ivFull = ImageView(this)
         ivFull.scaleType = ImageView.ScaleType.FIT_CENTER
         photoViewer.addView(
             ivFull,
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         )
+        tvViewCount = TextView(this)
+        tvViewCount.textSize = 16f
+        tvViewCount.setTextColor(Color.WHITE)
+        tvViewCount.gravity = Gravity.CENTER
+        tvViewCount.setPadding(dp(16), dp(16), dp(16), dp(16))
+        photoViewer.addView(
+            tvViewCount,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP)
+        )
+        val bClosePhoto = Button(this)
+        bClosePhoto.text = "✕"
+        bClosePhoto.isAllCaps = false
+        bClosePhoto.setOnClickListener { hidePhotoViewer() }
+        photoViewer.addView(
+            bClosePhoto,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END)
+        )
+        btnPrevPhoto = Button(this)
+        btnPrevPhoto.text = "‹"
+        btnPrevPhoto.textSize = 28f
+        btnPrevPhoto.isAllCaps = false
+        btnPrevPhoto.setOnClickListener { showViewerAt(viewerIndex - 1) }
+        photoViewer.addView(
+            btnPrevPhoto,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL or Gravity.START)
+        )
+        btnNextPhoto = Button(this)
+        btnNextPhoto.text = "›"
+        btnNextPhoto.textSize = 28f
+        btnNextPhoto.isAllCaps = false
+        btnNextPhoto.setOnClickListener { showViewerAt(viewerIndex + 1) }
+        photoViewer.addView(
+            btnNextPhoto,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL or Gravity.END)
+        )
+        btnAddPhoto = Button(this)
+        btnAddPhoto.text = "📷 Chụp thêm"
+        btnAddPhoto.isAllCaps = false
+        btnAddPhoto.setOnClickListener {
+            val p = selected
+            hidePhotoViewer()
+            if (p != null) openCapturePage(p)
+        }
+        val lpAdd = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+        )
+        lpAdd.bottomMargin = dp(24)
+        photoViewer.addView(btnAddPhoto, lpAdd)
         root.addView(
             photoViewer,
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -724,50 +791,81 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun photoOf(p: Place): File? =
-        p.photo?.let { File(File(filesDir, "photos"), it) }?.takeIf { it.exists() }
+    private fun photoFiles(p: Place): List<File> {
+        val dir = File(filesDir, "photos")
+        return p.photos.map { File(dir, it) }.filter { it.exists() }
+    }
 
+    /** File ảnh mới cho một lần chụp thêm (tên luôn khác nhau). */
+    private fun newPhotoFile(phone: String): File {
+        val dir = File(filesDir, "photos")
+        dir.mkdirs()
+        return File(dir, "${phone}_${System.currentTimeMillis()}.jpg")
+    }
+
+    /** Ô ảnh hiện ảnh đầu tiên, góc dưới ghi số ảnh đã có. */
     private fun updatePlacePhoto(p: Place) {
         photoBox.visibility = View.VISIBLE
-        val bmp = photoOf(p)?.let { loadPhoto(it, 500) }
+        val files = photoFiles(p)
+        val bmp = files.firstOrNull()?.let { loadPhoto(it, 500) }
         if (bmp != null) {
             ivPhoto.setImageBitmap(bmp)
             ivPhoto.visibility = View.VISIBLE
             tvNoPhoto.visibility = View.GONE
+            tvPhotoCount.text = "${files.size}/$MAX_PHOTOS"
+            tvPhotoCount.visibility = View.VISIBLE
         } else {
             ivPhoto.setImageDrawable(null)
             ivPhoto.visibility = View.GONE
             tvNoPhoto.visibility = View.VISIBLE
+            tvPhotoCount.visibility = View.GONE
         }
     }
 
-    /** Bấm vào ô ảnh: có ảnh thì xem toàn màn hình, chưa có thì mở trang chụp. */
+    /** Bấm vào ô ảnh: có ảnh thì xem, chưa có thì mở trang chụp. */
     private fun onPhotoBoxClick() {
         val p = selected ?: return
-        if (photoOf(p) != null) showBigPhoto() else openCapturePage(p)
+        if (photoFiles(p).isEmpty()) openCapturePage(p) else openViewer(p)
     }
 
-    private fun showBigPhoto() {
-        val p = selected ?: return
-        val f = photoOf(p) ?: return
-        val bmp = loadPhoto(f, 1400) ?: return
-        ivFull.setImageBitmap(bmp)
+    // ---- xem ảnh toàn màn hình
+
+    private fun openViewer(p: Place) {
+        viewerFiles = photoFiles(p)
+        if (viewerFiles.isEmpty()) return
         photoViewer.visibility = View.VISIBLE
+        showViewerAt(0)
+    }
+
+    private fun showViewerAt(i: Int) {
+        if (viewerFiles.isEmpty()) return
+        viewerIndex = i.coerceIn(0, viewerFiles.size - 1)
+        ivFull.setImageBitmap(loadPhoto(viewerFiles[viewerIndex], 1400))
+        tvViewCount.text = "${viewerIndex + 1}/${viewerFiles.size}"
+        btnPrevPhoto.visibility = if (viewerIndex > 0) View.VISIBLE else View.GONE
+        btnNextPhoto.visibility = if (viewerIndex < viewerFiles.size - 1) View.VISIBLE else View.GONE
+        btnAddPhoto.visibility = if (viewerFiles.size < MAX_PHOTOS) View.VISIBLE else View.GONE
     }
 
     private fun hidePhotoViewer() {
         photoViewer.visibility = View.GONE
         ivFull.setImageDrawable(null)
+        viewerFiles = emptyList()
     }
 
-    // ---- trang chụp ảnh
+    // ---- trang chụp ảnh (thêm ảnh cho vị trí đã lưu, tối đa MAX_PHOTOS)
 
     private fun openCapturePage(p: Place) {
+        val count = photoFiles(p).size
+        if (count >= MAX_PHOTOS) {
+            toast("Mỗi vị trí chỉ lưu tối đa $MAX_PHOTOS ảnh")
+            return
+        }
         captureFor = p.phone
-        captureFile = photoFile(p.phone).also { it.delete() }
+        captureFile = newPhotoFile(p.phone)
         ivCapture.setImageDrawable(null)
         btnSavePhoto.isEnabled = false
-        tvPhotoTitle.text = "Chụp ảnh cho ${p.name}"
+        tvPhotoTitle.text = "Chụp ảnh cho ${p.name} ($count/$MAX_PHOTOS)"
         photoPage.visibility = View.VISIBLE
     }
 
@@ -796,15 +894,23 @@ class MainActivity : AppCompatActivity() {
             toast("Chưa có ảnh, hãy chụp trước")
             return
         }
-        db.setPhoto(phone, f.name)
+        val names = db.getPlace(phone)?.photos ?: emptyList()
+        if (names.size >= MAX_PHOTOS) {
+            toast("Mỗi vị trí chỉ lưu tối đa $MAX_PHOTOS ảnh")
+            closeCapturePage(keepPhoto = false)
+            return
+        }
+        val all = names + f.name
+        val joined = all.joinToString(",")
+        db.setPhoto(phone, joined)
         val cur = selected
         if (cur != null && cur.phone == phone) {
-            val np = cur.copy(photo = f.name)
+            val np = cur.copy(photo = joined)
             selected = np
             updatePlacePhoto(np)
         }
         closeCapturePage(keepPhoto = true)
-        toast("Đã lưu ảnh")
+        toast("Đã lưu ảnh (${all.size}/$MAX_PHOTOS)")
     }
 
     private fun askNameAndSave(phone: String, loc: Location) {

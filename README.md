@@ -31,6 +31,7 @@ Không đổi keystore và ID này, nếu không APK mới sẽ không cài đè
 - Bấm **Lưu vị trí**: dò GPS chính xác, nhập tên, có nút **Chụp ảnh** để chụp một tấm ảnh gắn với vị trí.
   Ảnh hiện ở ô góc phải bảng dưới, bấm vào ảnh để xem toàn màn hình (Back để thoát).
   Chưa có ảnh thì ô hiện biểu tượng máy ảnh: bấm vào để mở trang chụp và lưu ảnh cho số đó.
+  Mỗi vị trí được lưu tối đa **3 ảnh**; ô góc dưới ghi số ảnh (vd 2/3). Trong màn hình xem ảnh có nút ‹ › để lướt và nút **Chụp thêm**.
 
 ## Cách dùng
 - Bấm nút gọi (biểu tượng điện thoại xanh) hoặc bấm vào một số điện thoại ở bất kỳ app nào -> hộp chọn hiện ra

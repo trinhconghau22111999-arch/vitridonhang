@@ -11,7 +11,11 @@ data class Place(
     val lat: Double,
     val lng: Double,
     val photo: String? = null
-)
+) {
+    /** Tên các file ảnh của vị trí (nhiều ảnh cách nhau bằng dấu phẩy). */
+    val photos: List<String>
+        get() = photo?.split(",")?.filter { it.isNotBlank() } ?: emptyList()
+}
 
 /**
  * places: lưu vĩnh viễn, mỗi số điện thoại chỉ một dòng.
