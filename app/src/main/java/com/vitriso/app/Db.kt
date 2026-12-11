@@ -96,6 +96,17 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "vitriso.db", null, 4) {
         writableDatabase.insert("tracking", null, cv)
     }
 
+    /** Xóa mã vận đơn tạo trước mốc `before` (đầu ngày hôm nay); trả về tên các ảnh cục hàng đi kèm. */
+    fun purgeTrackingBefore(before: Long): List<String> {
+        val photos = ArrayList<String>()
+        val db = writableDatabase
+        db.rawQuery(
+            "SELECT photo FROM tracking WHERE created<? AND photo IS NOT NULL", arrayOf(before.toString())
+        ).use { c -> while (c.moveToNext()) photos.add(c.getString(0)) }
+        db.delete("tracking", "created<?", arrayOf(before.toString()))
+        return photos
+    }
+
     fun hasTracking(phone: String, code: String): Boolean =
         readableDatabase.rawQuery(
             "SELECT 1 FROM tracking WHERE phone=? AND code=?", arrayOf(phone, code)

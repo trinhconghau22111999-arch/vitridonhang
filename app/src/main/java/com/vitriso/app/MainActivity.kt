@@ -283,8 +283,23 @@ class MainActivity : AppCompatActivity() {
         handleIntent(intent)
     }
 
+    /** Mã vận đơn và ảnh cục hàng chỉ giữ trong ngày; sang ngày mới thì xóa. Vị trí (số điện thoại) giữ mãi. */
+    private fun purgeOldTracking() {
+        val cal = java.util.Calendar.getInstance()
+        cal.set(java.util.Calendar.HOUR_OF_DAY, 0)
+        cal.set(java.util.Calendar.MINUTE, 0)
+        cal.set(java.util.Calendar.SECOND, 0)
+        cal.set(java.util.Calendar.MILLISECOND, 0)
+        val dir = File(filesDir, "photos")
+        try {
+            for (name in db.purgeTrackingBefore(cal.timeInMillis)) File(dir, name).delete()
+        } catch (e: Exception) {
+        }
+    }
+
     override fun onResume() {
         super.onResume()
+        purgeOldTracking()
         map.onResume()
         if (hasPerm()) watch.start()
         btnDefault.visibility = if (isDefaultForTel()) View.GONE else View.VISIBLE
