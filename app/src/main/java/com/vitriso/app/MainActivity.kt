@@ -13,6 +13,8 @@ import android.location.Location
 import android.location.LocationManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
+import android.provider.Settings
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -58,6 +60,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvInfo: TextView
     private lateinit var rowPlace: LinearLayout
     private lateinit var btnToggle: Button
+    private lateinit var btnA11y: Button
 
     private val io = Executors.newSingleThreadExecutor()
     private val markerPlaces = HashMap<Marker, Place>()
@@ -77,18 +80,23 @@ class MainActivity : AppCompatActivity() {
     private var dirLine: List<LL>? = null
     private var dirInfo: String? = null
 
-    private val pendingLoc = ArrayList<(Location?) -> Unit>()
+    private val pendingPerm = ArrayList<(Boolean) -> Unit>()
 
     private val permLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            val cbs = ArrayList(pendingLoc)
-            pendingLoc.clear()
-            if (granted) {
-                fetchLocation { loc -> cbs.forEach { it(loc) } }
-            } else {
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
+            val cbs = ArrayList(pendingPerm)
+            pendingPerm.clear()
+            val fine = res[Manifest.permission.ACCESS_FINE_LOCATION] == true
+            val coarse = res[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+            if (!fine && coarse) {
+                toast(
+                    "Máy chỉ cấp vị trí gần đúng. Vào Cài đặt > Ứng dụng > Vị Trí Số > Quyền > Vị trí, " +
+                        "bật \"Dùng vị trí chính xác\"."
+                )
+            } else if (!fine) {
                 toast("Cần cấp quyền vị trí để dùng app")
-                cbs.forEach { it(null) }
             }
+            cbs.forEach { it(fine || coarse) }
         }
 
     // ------------------------------------------------------------------ vòng đời
@@ -128,6 +136,14 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         map.onResume()
+        btnA11y.visibility = if (a11yEnabled()) View.GONE else View.VISIBLE
+    }
+
+    private fun a11yEnabled(): Boolean {
+        val enabled = Settings.Secure.getString(
+            contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ) ?: return false
+        return enabled.split(':').any { it.startsWith("$packageName/") }
     }
 
     override fun onPause() {
@@ -249,6 +265,14 @@ class MainActivity : AppCompatActivity() {
         rowPlace.addView(btnToggle)
         bottom.addView(rowPlace)
 
+        btnA11y = btn("Bật biểu tượng nổi khi chọn số điện thoại", 1f) {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }
+        btnA11y.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        bottom.addView(btnA11y)
+
         val rowMain = LinearLayout(this)
         rowMain.orientation = LinearLayout.HORIZONTAL
         rowMain.addView(btn("Thống kê tuyến đường", 2f) { computeRoute() })
@@ -275,54 +299,96 @@ class MainActivity : AppCompatActivity() {
         this, Manifest.permission.ACCESS_FINE_LOCATION
     ) == PackageManager.PERMISSION_GRANTED
 
-    private fun getLocation(cb: (Location?) -> Unit) {
-        if (!hasPerm()) {
-            val first = pendingLoc.isEmpty()
-            pendingLoc.add(cb)
-            if (first) permLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+    private fun withPermission(cb: (Boolean) -> Unit) {
+        if (hasPerm()) {
+            cb(true)
             return
         }
-        fetchLocation(cb)
+        val first = pendingPerm.isEmpty()
+        pendingPerm.add(cb)
+        if (first) {
+            permLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                )
+            )
+        }
     }
 
     @SuppressLint("MissingPermission")
-    private fun fetchLocation(cb: (Location?) -> Unit) {
+    private fun lastKnown(): Location? {
         val lm = getSystemService(LOCATION_SERVICE) as LocationManager
-
-        fun last(): Location? {
-            var best: Location? = null
-            for (p in listOf(
-                LocationManager.GPS_PROVIDER,
-                LocationManager.NETWORK_PROVIDER,
-                LocationManager.PASSIVE_PROVIDER
-            )) {
-                val l = try {
-                    lm.getLastKnownLocation(p)
-                } catch (e: Exception) {
-                    null
-                }
-                if (l != null && (best == null || l.time > best.time)) best = l
+        var best: Location? = null
+        for (p in listOf(
+            LocationManager.GPS_PROVIDER,
+            LocationManager.NETWORK_PROVIDER,
+            LocationManager.PASSIVE_PROVIDER
+        )) {
+            val l = try {
+                lm.getLastKnownLocation(p)
+            } catch (e: Exception) {
+                null
             }
-            return best
+            if (l != null && (best == null || l.time > best.time)) best = l
         }
+        return best
+    }
 
-        val provider = when {
-            lm.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
-            lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
-            else -> null
-        }
-        if (provider == null) {
-            val l = last()
-            if (l != null) curLoc = l
-            cb(l)
+    /** Lấy nhanh vị trí hiện tại (tối đa 8 giây) cho khoảng cách / chỉ đường / tuyến đường. */
+    private fun getLocation(cb: (Location?) -> Unit) {
+        val c = curLoc
+        if (c != null && c.hasAccuracy() && c.accuracy <= 25f &&
+            SystemClock.elapsedRealtimeNanos() - c.elapsedRealtimeNanos < 15_000_000_000L
+        ) {
+            cb(c)
             return
         }
-        LocationManagerCompat.getCurrentLocation(
-            lm, provider, null, ContextCompat.getMainExecutor(this)
-        ) { loc ->
-            val r = loc ?: last()
-            if (r != null) curLoc = r
-            cb(r)
+        withPermission { ok ->
+            if (!ok) {
+                cb(null)
+                return@withPermission
+            }
+            GpsSession(this, 8000L, 15f, { }, { loc ->
+                val r = loc ?: lastKnown()
+                if (r != null) curLoc = r
+                cb(r)
+            }).start()
+        }
+    }
+
+    /** Lấy vị trí CHÍNH XÁC để lưu: dò GPS tới 25 giây, hiện sai số trực tiếp, có thể bấm "Dùng ngay". */
+    private fun getPreciseLocation(cb: (Location?) -> Unit) {
+        withPermission { ok ->
+            if (!ok) {
+                cb(null)
+                return@withPermission
+            }
+            val tv = TextView(this)
+            tv.text = "Đang dò GPS…\nĐứng ngoài trời hoặc gần cửa sổ sẽ chính xác hơn."
+            tv.textSize = 16f
+            tv.setPadding(dp(24), dp(16), dp(24), dp(8))
+            var session: GpsSession? = null
+            val dialog = AlertDialog.Builder(this)
+                .setTitle("Đang lấy vị trí chính xác")
+                .setView(tv)
+                .setCancelable(false)
+                .setPositiveButton("Dùng ngay") { _, _ -> session?.finish() }
+                .setNegativeButton("Hủy") { _, _ ->
+                    session?.cancel()
+                    cb(null)
+                }
+                .create()
+            session = GpsSession(this, 25000L, 6f, { best ->
+                tv.text = "Sai số hiện tại: ±${best.accuracy.toInt()} m\n" +
+                    "Đang cải thiện, tự chốt khi ≤ 6 m hoặc sau tối đa 25 giây."
+            }, { loc ->
+                if (dialog.isShowing) dialog.dismiss()
+                if (loc != null) curLoc = loc
+                cb(loc)
+            })
+            dialog.show()
+            session?.start()
         }
     }
 
@@ -330,17 +396,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun today(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
-    private fun normalize(raw: String): String? {
-        val m = Regex("\\+?\\d[\\d\\s.\\-()]{4,}\\d").find(raw) ?: return null
-        var s = m.value.filter { it.isDigit() || it == '+' }
-        if (s.startsWith("+84")) {
-            s = "0" + s.substring(3)
-        } else if (s.startsWith("84") && s.length >= 11) {
-            s = "0" + s.substring(2)
-        }
-        s = s.filter { it.isDigit() }
-        return if (s.length in 6..15) s else null
-    }
+    private fun normalize(raw: String): String? = Phone.normalize(raw)
 
     private fun handleText(raw: String) {
         val phone = normalize(raw)
@@ -360,10 +416,9 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         } else {
-            toast("Số mới – đang lấy vị trí hiện tại…")
-            getLocation { loc ->
+            getPreciseLocation { loc ->
                 if (loc == null) {
-                    toast("Không lấy được vị trí. Hãy bật GPS rồi thử lại.")
+                    toast("Chưa lấy được vị trí. Hãy bật GPS rồi thử lại.")
                 } else {
                     askNameAndSave(phone, loc)
                 }
@@ -379,7 +434,7 @@ class MainActivity : AppCompatActivity() {
         box.setPadding(dp(20), dp(8), dp(20), 0)
         box.addView(et)
         AlertDialog.Builder(this)
-            .setTitle("Lưu vị trí hiện tại cho $phone")
+            .setTitle("Lưu vị trí cho $phone (sai số ±${loc.accuracy.toInt()} m)")
             .setView(box)
             .setPositiveButton("Lưu") { _, _ ->
                 val name = et.text.toString().trim().ifEmpty { phone }
@@ -428,6 +483,9 @@ class MainActivity : AppCompatActivity() {
             if (l != null) {
                 val d = Geo.haversine(l.latitude, l.longitude, p.lat, p.lng)
                 sb.append("Cách bạn ").append(fmtDist(d)).append(" (đường chim bay)\n")
+                if (l.hasAccuracy()) {
+                    sb.append("Vị trí của bạn: sai số ±").append(l.accuracy.toInt()).append(" m\n")
+                }
             } else {
                 sb.append("Chưa có vị trí hiện tại của bạn\n")
             }
