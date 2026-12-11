@@ -107,6 +107,12 @@
         </provider>
 
 
+        <!-- Camera ngay trong app (xem trước + nút chụp) -->
+        <activity
+            android:name=".CameraActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
         <!-- Màn hình quét mã (QR / mã vạch), luôn dọc -->
         <activity
             android:name=".PortraitCaptureActivity"

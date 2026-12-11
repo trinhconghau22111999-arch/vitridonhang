@@ -154,16 +154,16 @@ class MainActivity : AppCompatActivity() {
 
     // Chụp ảnh cho trang chụp của vị trí chưa có ảnh
     private val captureLauncher =
-        registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        registerForActivityResult(InAppCamera()) { ok ->
             val f = captureFile
             val bmp = if (ok && f != null && f.exists()) loadPhoto(f, 900) else null
             if (bmp != null) {
                 ivCapture.setImageBitmap(bmp)
                 btnSavePhoto.isEnabled = true
             } else if (!ok) {
-                toast("Camera đã đóng mà chưa chụp. Bấm 📷 Chụp ảnh để thử lại.")
+                toast("Chưa chụp ảnh. Bấm 📷 Chụp ảnh để thử lại.")
             } else {
-                toast("Camera không ghi được ảnh vào bộ nhớ app. Báo lại để tôi sửa.")
+                toast("Không ghi được ảnh vào bộ nhớ app.")
             }
         }
 
@@ -177,12 +177,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private val packPhotoLauncher =
-        registerForActivityResult(ActivityResultContracts.TakePicture()) { ok -> onPackPhoto(ok) }
+        registerForActivityResult(InAppCamera()) { ok -> onPackPhoto(ok) }
 
     private val pendingPerm = ArrayList<(Boolean) -> Unit>()
 
     private val takePhotoLauncher =
-        registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        registerForActivityResult(InAppCamera()) { ok ->
             val f = savePhotoFile
             if (ok && f != null && f.exists()) {
                 savePhotoView?.let {
@@ -960,8 +960,7 @@ class MainActivity : AppCompatActivity() {
     private fun launchCapture() {
         val f = captureFile ?: return
         try {
-            val uri = FileProvider.getUriForFile(this, "com.vitriso.app.files", f)
-            captureLauncher.launch(uri)
+            captureLauncher.launch(f)
         } catch (e: Exception) {
             toast("Không mở được camera: ${e.message}")
         }
@@ -1061,8 +1060,7 @@ class MainActivity : AppCompatActivity() {
         val f = File(dir, "pack_${phone}_${System.currentTimeMillis()}.jpg")
         trackPhoto = f
         try {
-            val uri = FileProvider.getUriForFile(this, "com.vitriso.app.files", f)
-            packPhotoLauncher.launch(uri)
+            packPhotoLauncher.launch(f)
         } catch (e: Exception) {
             onPackPhoto(false)
         }
@@ -1260,8 +1258,7 @@ class MainActivity : AppCompatActivity() {
         bPhoto.isAllCaps = false
         bPhoto.setOnClickListener {
             try {
-                val uri = FileProvider.getUriForFile(this, "com.vitriso.app.files", file)
-                takePhotoLauncher.launch(uri)
+                takePhotoLauncher.launch(file)
             } catch (e: Exception) {
                 toast("Không mở được camera")
             }
