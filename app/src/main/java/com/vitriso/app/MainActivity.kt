@@ -518,6 +518,7 @@ class MainActivity : AppCompatActivity() {
         unsavedPage.setPadding(dp(24), dp(80), dp(24), dp(24))
         unsavedPage.visibility = View.GONE
         unsavedPage.isClickable = true
+        unsavedPage.elevation = dp(20).toFloat()
         val tvT = TextView(this)
         tvT.text = "Số này chưa lưu vị trí"
         tvT.textSize = 18f
@@ -573,6 +574,7 @@ class MainActivity : AppCompatActivity() {
         photoPage.setPadding(dp(24), dp(60), dp(24), dp(24))
         photoPage.visibility = View.GONE
         photoPage.isClickable = true
+        photoPage.elevation = dp(20).toFloat()
         tvPhotoTitle = TextView(this)
         tvPhotoTitle.textSize = 18f
         tvPhotoTitle.setTextColor(Color.GRAY)
@@ -607,6 +609,7 @@ class MainActivity : AppCompatActivity() {
         photoViewer.setBackgroundColor(Color.BLACK)
         photoViewer.visibility = View.GONE
         photoViewer.isClickable = true
+        photoViewer.elevation = dp(20).toFloat()
         ivFull = ImageView(this)
         ivFull.scaleType = ImageView.ScaleType.FIT_CENTER
         photoViewer.addView(
