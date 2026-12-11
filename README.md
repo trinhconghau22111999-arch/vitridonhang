@@ -54,6 +54,6 @@ Không đổi keystore và ID này, nếu không APK mới sẽ không cài đè
 
 ## Ghi chú kỹ thuật
 - Kotlin, bản đồ OpenStreetMap (osmdroid), cơ sở dữ liệu SQLite trong máy.
-- Khoảng cách và đường đi thật lấy từ máy chủ OSRM công khai (cần mạng); mất mạng thì tự dùng đường chim bay.
+- Khoảng cách và đường đi **cho xe máy** lấy từ máy chủ Valhalla công khai (profile motorcycle, theo đường một chiều; cần mạng). Mất mạng hoặc máy chủ lỗi thì tự dùng đường chim bay.
 - Tuyến ngắn nhất: tối ưu tuyệt đối (Held-Karp) tới 13 điểm; nhiều hơn thì dùng 2-opt + Or-opt.
 - `minSdk 24` (Android 7.0), `targetSdk 34`.

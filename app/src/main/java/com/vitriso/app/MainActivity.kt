@@ -1295,7 +1295,7 @@ class MainActivity : AppCompatActivity() {
             refreshMap()
             map.post { fitCurrentAndTarget(loc, p) }
             io.execute {
-                val rr = Osrm.route(listOf(LL(loc.latitude, loc.longitude), LL(p.lat, p.lng)))
+                val rr = Roads.route(listOf(LL(loc.latitude, loc.longitude), LL(p.lat, p.lng)))
                 runOnUiThread {
                     if (rr == null) {
                         dirLine = null
@@ -1621,7 +1621,7 @@ class MainActivity : AppCompatActivity() {
                 nodes.add(LL(loc.latitude, loc.longitude))
                 pts.forEach { nodes.add(LL(it.lat, it.lng)) }
 
-                val road = Osrm.table(nodes)
+                val road = Roads.table(nodes)
                 val d: Array<DoubleArray> = road ?: Array(nodes.size) { i ->
                     DoubleArray(nodes.size) { j -> Geo.haversine(nodes[i], nodes[j]) }
                 }
@@ -1642,7 +1642,7 @@ class MainActivity : AppCompatActivity() {
                 val wp = ArrayList<LL>()
                 wp.add(nodes[0])
                 ordered.forEach { wp.add(LL(it.lat, it.lng)) }
-                val rr = Osrm.route(wp)
+                val rr = Roads.route(wp)
 
                 runOnUiThread {
                     routeOrder = ordered
