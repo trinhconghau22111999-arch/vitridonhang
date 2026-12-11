@@ -263,6 +263,7 @@ class MainActivity : AppCompatActivity() {
 
         db = Db(this)
         buildUi()
+        diagnoseOsm()
         updateDeliveredButton()
         refreshMap()
         handleIntent(intent)
@@ -392,6 +393,29 @@ class MainActivity : AppCompatActivity() {
             }
             .setNegativeButton(if (firstRun) "Để sau" else "Hủy", null)
             .show()
+    }
+
+    /** Chẩn đoán: thử tải 1 ô OSM và báo mã lỗi nếu không được (chỉ hiện khi lỗi). */
+    private fun diagnoseOsm() {
+        val ua = Configuration.getInstance().userAgentValue
+        Thread {
+            val msg = try {
+                val c = java.net.URL("https://tile.openstreetmap.org/6/51/31.png")
+                    .openConnection() as java.net.HttpURLConnection
+                c.connectTimeout = 10000
+                c.readTimeout = 10000
+                c.setRequestProperty("User-Agent", ua)
+                try {
+                    val code = c.responseCode
+                    if (code == 200) null else "OSM trả về HTTP $code"
+                } finally {
+                    c.disconnect()
+                }
+            } catch (e: Exception) {
+                "Không kết nối được OSM: ${e.javaClass.simpleName} ${e.message ?: ""}"
+            }
+            if (msg != null) runOnUiThread { toast(msg) }
+        }.start()
     }
 
     private fun topBtnLp() =
