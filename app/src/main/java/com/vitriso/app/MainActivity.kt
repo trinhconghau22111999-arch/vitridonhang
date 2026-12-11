@@ -138,6 +138,12 @@ class MainActivity : AppCompatActivity() {
 
     // Đường đi đang vẽ trên bản đồ (thứ tự các điểm được lưu riêng, xem savedPhones)
     private var routeLine: List<LL>? = null
+    // Bảng khoảng cách của chuyến hiện tại: giao một điểm thì tính lại ngay từ bảng này, không chờ GPS/mạng
+    private var lastTable: Array<DoubleArray>? = null
+    private var lastStops: List<Place> = emptyList()
+    private var lastStart: LL? = null
+    private var lastRoadFlag = false
+    private var routeSeq = 0
     private var routeOrder: List<Place>? = null
     private var routeLegs: List<Double>? = null
     private var routeTotal = 0.0
@@ -1334,6 +1340,93 @@ class MainActivity : AppCompatActivity() {
         if (nearest != null) showPlace(nearest, moveMap = false)
     }
 
+    /**
+     * Giao một điểm: tính lại thứ tự NGAY từ bảng khoảng cách đã có (không chờ GPS, không chờ mạng).
+     * Đường theo đường thật được tải lại ở nền rồi thay vào sau vài giây.
+     */
+    private fun fastRecompute(removedPhone: String) {
+        val table = lastTable
+        val stops = lastStops
+        val start0 = lastStart
+        val todayList = db.todayPlaces(today())
+        val hasNewStop = todayList.any { t -> stops.none { it.phone == t.phone } }
+        if (table == null || start0 == null || hasNewStop) {
+            computeRoute()
+            return
+        }
+        val keep = stops.indices.filter { i ->
+            stops[i].phone != removedPhone && todayList.any { it.phone == stops[i].phone }
+        }
+        if (keep.isEmpty()) {
+            routeLine = null
+            routeOrder = null
+            routeLegs = null
+            saveOrder(emptyList())
+            refreshMap()
+            updateInfo()
+            return
+        }
+        val cur = curLoc
+        val start = if (cur != null) LL(cur.latitude, cur.longitude) else start0
+        val moved = Geo.haversine(start0, start) >= 30.0
+        val m = keep.size
+        // Nút 0 = vị trí xuất phát; nút i+1 = điểm keep[i]
+        fun pt(node: Int): LL =
+            if (node == 0) start else LL(stops[keep[node - 1]].lat, stops[keep[node - 1]].lng)
+        val nd = Array(m + 1) { DoubleArray(m + 1) }
+        for (i in 0..m) {
+            for (j in 0..m) {
+                if (i == j) continue
+                nd[i][j] = when {
+                    (i == 0 || j == 0) && moved -> Geo.haversine(pt(i), pt(j)) * 1.3
+                    i == 0 -> table[0][keep[j - 1] + 1]
+                    j == 0 -> table[keep[i - 1] + 1][0]
+                    else -> table[keep[i - 1] + 1][keep[j - 1] + 1]
+                }
+            }
+        }
+        val seq = Tsp.solve(nd).toList()
+        val ordered = seq.map { stops[keep[it]] }
+        saveOrder(ordered.map { it.phone })
+        val legs = ArrayList<Double>()
+        var prev = 0
+        var total = 0.0
+        for (k in seq) {
+            legs.add(nd[prev][k + 1])
+            total += nd[prev][k + 1]
+            prev = k + 1
+        }
+        // Cache mới khớp với nd: nút i+1 = lastStops[i]
+        lastTable = nd
+        lastStops = keep.map { stops[it] }
+        lastStart = start
+
+        routeOrder = ordered
+        routeLegs = legs
+        routeTotal = total
+        routeByRoad = lastRoadFlag
+        dirLine = null
+        dirInfo = null
+        val wp = ArrayList<LL>()
+        wp.add(start)
+        ordered.forEach { wp.add(LL(it.lat, it.lng)) }
+        routeLine = wp // hiện ngay, đường theo đường thật thay vào sau
+        val mySeq = ++routeSeq
+        updateInfo()
+        refreshMap()
+        io.execute {
+            val rr = Roads.route(wp)
+            runOnUiThread {
+                if (mySeq != routeSeq || rr == null) return@runOnUiThread
+                routeLine = rr.points
+                routeTotal = rr.meters
+                routeByRoad = true
+                updateInfo()
+                refreshMap()
+            }
+        }
+    }
+
     private fun invalidateRoute() {
         routeOrder = null
         routeLegs = null
@@ -1747,7 +1840,7 @@ class MainActivity : AppCompatActivity() {
                 if (db.todayPlaces(today()).isEmpty()) {
                     toast("Đã giao hết các điểm hôm nay")
                 } else {
-                    computeRoute()
+                    fastRecompute(p.phone)
                 }
             }
             .setNegativeButton("Hủy", null)
@@ -1801,6 +1894,11 @@ class MainActivity : AppCompatActivity() {
                 val rr = Roads.route(wp)
 
                 runOnUiThread {
+                    routeSeq++
+                    lastTable = d
+                    lastStops = pts
+                    lastStart = LL(loc.latitude, loc.longitude)
+                    lastRoadFlag = road != null
                     routeOrder = ordered
                     routeLegs = legs
                     routeLine = rr?.points ?: wp
