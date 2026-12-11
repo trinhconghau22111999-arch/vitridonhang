@@ -29,7 +29,8 @@ Không đổi keystore và ID này, nếu không APK mới sẽ không cài đè
 - Số **đã lưu vị trí**: vào thẳng trang bản đồ, tự phóng **50x** vào vị trí của số đó (vẫn phóng to / thu nhỏ bằng tay được) và hiện khoảng cách tới bạn.
 - Số **chưa lưu**: hiện trang riêng với hai nút: **Lưu vị trí** và **Gọi** (gọi luôn, không cần lưu).
 - Bấm **Lưu vị trí**: dò GPS chính xác, nhập tên, có nút **Chụp ảnh** để chụp một tấm ảnh gắn với vị trí.
-  Ảnh hiện ở bảng thông tin của số đó, bấm vào ảnh để xem lớn.
+  Ảnh hiện ở ô góc phải bảng dưới, bấm vào ảnh để xem toàn màn hình (Back để thoát).
+  Chưa có ảnh thì ô hiện biểu tượng máy ảnh: bấm vào để mở trang chụp và lưu ảnh cho số đó.
 
 ## Cách dùng
 - Bấm nút gọi (biểu tượng điện thoại xanh) hoặc bấm vào một số điện thoại ở bất kỳ app nào -> hộp chọn hiện ra

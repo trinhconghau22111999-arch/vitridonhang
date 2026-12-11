@@ -66,6 +66,12 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "vitriso.db", null, 2) {
         writableDatabase.update("places", cv, "phone=?", arrayOf(phone))
     }
 
+    fun setPhoto(phone: String, photo: String?) {
+        val cv = ContentValues()
+        cv.put("photo", photo)
+        writableDatabase.update("places", cv, "phone=?", arrayOf(phone))
+    }
+
     /** Trả về true nếu hôm nay số này chưa được đánh dấu trước đó. */
     fun markVisit(phone: String, day: String): Boolean {
         val cv = ContentValues()

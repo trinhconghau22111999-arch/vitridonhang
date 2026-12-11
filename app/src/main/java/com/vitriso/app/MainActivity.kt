@@ -74,6 +74,16 @@ class MainActivity : AppCompatActivity() {
     private lateinit var rotationOverlay: RotationGestureOverlay
     private lateinit var btnDefault: Button
     private lateinit var ivPhoto: ImageView
+    private lateinit var tvNoPhoto: TextView
+    private lateinit var photoBox: FrameLayout
+    private lateinit var photoPage: LinearLayout
+    private lateinit var tvPhotoTitle: TextView
+    private lateinit var ivCapture: ImageView
+    private lateinit var btnSavePhoto: Button
+    private lateinit var photoViewer: FrameLayout
+    private lateinit var ivFull: ImageView
+    private var captureFor: String? = null
+    private var captureFile: File? = null
     private lateinit var unsavedPage: LinearLayout
     private lateinit var tvUnsavedNum: TextView
     private var unsavedPhone: String? = null
@@ -94,6 +104,18 @@ class MainActivity : AppCompatActivity() {
     private var routeLine: List<LL>? = null
     private var routeTotal = 0.0
     private var routeByRoad = false
+
+    // Chụp ảnh cho trang chụp của vị trí chưa có ảnh
+    private val captureLauncher =
+        registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+            val f = captureFile
+            if (ok && f != null && f.exists()) {
+                ivCapture.setImageBitmap(loadPhoto(f, 900))
+                btnSavePhoto.isEnabled = true
+            } else {
+                toast("Chưa chụp được ảnh")
+            }
+        }
 
     private val pendingPerm = ArrayList<(Boolean) -> Unit>()
 
@@ -246,13 +268,37 @@ class MainActivity : AppCompatActivity() {
         bottom.setPadding(dp(10), dp(8), dp(10), dp(6))
         bottom.elevation = dp(8).toFloat()
 
+        // Ô ảnh ở góc phải bảng dưới: có ảnh thì hiện ảnh, chưa có thì hiện biểu tượng máy ảnh
+        photoBox = FrameLayout(this)
+        photoBox.setBackgroundColor(Color.parseColor("#EEEEEE"))
+        photoBox.visibility = View.GONE
+        photoBox.setOnClickListener { onPhotoBoxClick() }
         ivPhoto = ImageView(this)
         ivPhoto.scaleType = ImageView.ScaleType.CENTER_CROP
         ivPhoto.visibility = View.GONE
-        ivPhoto.setOnClickListener { showBigPhoto() }
-        val lpPhoto = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(100))
-        lpPhoto.bottomMargin = dp(6)
-        bottom.addView(ivPhoto, lpPhoto)
+        photoBox.addView(
+            ivPhoto,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        )
+        tvNoPhoto = TextView(this)
+        tvNoPhoto.text = "📷"
+        tvNoPhoto.textSize = 36f
+        tvNoPhoto.gravity = Gravity.CENTER
+        photoBox.addView(
+            tvNoPhoto,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        )
+        val photoRow = LinearLayout(this)
+        photoRow.orientation = LinearLayout.HORIZONTAL
+        photoRow.gravity = Gravity.END
+        photoRow.addView(
+            photoBox,
+            LinearLayout.LayoutParams(dp(120), dp(90)).also { it.bottomMargin = dp(6) }
+        )
+        bottom.addView(
+            photoRow,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        )
 
         btnDefault = btn("Đặt làm app gọi mặc định", 1f) { setAsDefault() }
         btnDefault.layoutParams = LinearLayout.LayoutParams(
@@ -329,6 +375,59 @@ class MainActivity : AppCompatActivity() {
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
             )
+        )
+
+        // Trang chụp ảnh cho vị trí chưa có ảnh
+        photoPage = LinearLayout(this)
+        photoPage.orientation = LinearLayout.VERTICAL
+        photoPage.gravity = Gravity.CENTER_HORIZONTAL
+        photoPage.setBackgroundColor(Color.WHITE)
+        photoPage.setPadding(dp(24), dp(60), dp(24), dp(24))
+        photoPage.visibility = View.GONE
+        photoPage.isClickable = true
+        tvPhotoTitle = TextView(this)
+        tvPhotoTitle.textSize = 18f
+        tvPhotoTitle.setTextColor(Color.GRAY)
+        tvPhotoTitle.gravity = Gravity.CENTER
+        photoPage.addView(tvPhotoTitle)
+        ivCapture = ImageView(this)
+        ivCapture.scaleType = ImageView.ScaleType.CENTER_INSIDE
+        ivCapture.setBackgroundColor(Color.parseColor("#EEEEEE"))
+        photoPage.addView(
+            ivCapture,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).also {
+                it.topMargin = dp(16)
+                it.bottomMargin = dp(24)
+            }
+        )
+        photoPage.addView(bigBtn("📷 Chụp ảnh", Color.parseColor("#1565C0")) { launchCapture() })
+        btnSavePhoto = bigBtn("Lưu ảnh", Color.parseColor("#2E7D32")) { saveCapturedPhoto() }
+        btnSavePhoto.isEnabled = false
+        photoPage.addView(btnSavePhoto)
+        val bCancelPhoto = Button(this)
+        bCancelPhoto.text = "Hủy"
+        bCancelPhoto.isAllCaps = false
+        bCancelPhoto.setOnClickListener { closeCapturePage(keepPhoto = false) }
+        photoPage.addView(bCancelPhoto)
+        root.addView(
+            photoPage,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        )
+
+        // Xem ảnh toàn màn hình: bấm vào ảnh hoặc nút Back để thoát
+        photoViewer = FrameLayout(this)
+        photoViewer.setBackgroundColor(Color.BLACK)
+        photoViewer.visibility = View.GONE
+        photoViewer.setOnClickListener { hidePhotoViewer() }
+        ivFull = ImageView(this)
+        ivFull.scaleType = ImageView.ScaleType.FIT_CENTER
+        photoViewer.addView(
+            ivFull,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        )
+        root.addView(
+            photoViewer,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         )
 
         setContentView(root)
@@ -468,7 +567,11 @@ class MainActivity : AppCompatActivity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (unsavedPage.visibility == View.VISIBLE) {
+        if (photoViewer.visibility == View.VISIBLE) {
+            hidePhotoViewer()
+        } else if (photoPage.visibility == View.VISIBLE) {
+            closeCapturePage(keepPhoto = false)
+        } else if (unsavedPage.visibility == View.VISIBLE) {
             hideUnsavedPage()
         } else {
             @Suppress("DEPRECATION")
@@ -525,32 +628,87 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun photoOf(p: Place): File? =
+        p.photo?.let { File(File(filesDir, "photos"), it) }?.takeIf { it.exists() }
+
     private fun updatePlacePhoto(p: Place) {
-        val f = p.photo?.let { File(File(filesDir, "photos"), it) }
-        if (f != null && f.exists()) {
-            val bmp = loadPhoto(f, 500)
-            if (bmp != null) {
-                ivPhoto.setImageBitmap(bmp)
-                ivPhoto.visibility = View.VISIBLE
-                return
-            }
+        photoBox.visibility = View.VISIBLE
+        val bmp = photoOf(p)?.let { loadPhoto(it, 500) }
+        if (bmp != null) {
+            ivPhoto.setImageBitmap(bmp)
+            ivPhoto.visibility = View.VISIBLE
+            tvNoPhoto.visibility = View.GONE
+        } else {
+            ivPhoto.setImageDrawable(null)
+            ivPhoto.visibility = View.GONE
+            tvNoPhoto.visibility = View.VISIBLE
         }
-        ivPhoto.setImageDrawable(null)
-        ivPhoto.visibility = View.GONE
+    }
+
+    /** Bấm vào ô ảnh: có ảnh thì xem toàn màn hình, chưa có thì mở trang chụp. */
+    private fun onPhotoBoxClick() {
+        val p = selected ?: return
+        if (photoOf(p) != null) showBigPhoto() else openCapturePage(p)
     }
 
     private fun showBigPhoto() {
         val p = selected ?: return
-        val f = p.photo?.let { File(File(filesDir, "photos"), it) } ?: return
+        val f = photoOf(p) ?: return
         val bmp = loadPhoto(f, 1400) ?: return
-        val iv = ImageView(this)
-        iv.setImageBitmap(bmp)
-        iv.adjustViewBounds = true
-        AlertDialog.Builder(this)
-            .setTitle(p.name)
-            .setView(iv)
-            .setPositiveButton("Đóng", null)
-            .show()
+        ivFull.setImageBitmap(bmp)
+        photoViewer.visibility = View.VISIBLE
+    }
+
+    private fun hidePhotoViewer() {
+        photoViewer.visibility = View.GONE
+        ivFull.setImageDrawable(null)
+    }
+
+    // ---- trang chụp ảnh
+
+    private fun openCapturePage(p: Place) {
+        captureFor = p.phone
+        captureFile = photoFile(p.phone).also { it.delete() }
+        ivCapture.setImageDrawable(null)
+        btnSavePhoto.isEnabled = false
+        tvPhotoTitle.text = "Chụp ảnh cho ${p.name}"
+        photoPage.visibility = View.VISIBLE
+    }
+
+    private fun launchCapture() {
+        val f = captureFile ?: return
+        try {
+            val uri = FileProvider.getUriForFile(this, "com.vitriso.app.files", f)
+            captureLauncher.launch(uri)
+        } catch (e: Exception) {
+            toast("Không mở được camera")
+        }
+    }
+
+    private fun closeCapturePage(keepPhoto: Boolean) {
+        if (!keepPhoto) captureFile?.delete()
+        captureFile = null
+        captureFor = null
+        ivCapture.setImageDrawable(null)
+        photoPage.visibility = View.GONE
+    }
+
+    private fun saveCapturedPhoto() {
+        val phone = captureFor ?: return
+        val f = captureFile ?: return
+        if (!f.exists()) {
+            toast("Chưa có ảnh, hãy chụp trước")
+            return
+        }
+        db.setPhoto(phone, f.name)
+        val cur = selected
+        if (cur != null && cur.phone == phone) {
+            val np = cur.copy(photo = f.name)
+            selected = np
+            updatePlacePhoto(np)
+        }
+        closeCapturePage(keepPhoto = true)
+        toast("Đã lưu ảnh")
     }
 
     private fun askNameAndSave(phone: String, loc: Location) {
