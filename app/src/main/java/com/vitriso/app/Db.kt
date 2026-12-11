@@ -24,7 +24,7 @@ data class Place(
 /** Mã vận đơn gắn với một vị trí; ảnh cục hàng (nếu có) lưu trong thư mục photos. */
 data class Tracking(val code: String, val photo: String?, val created: Long)
 
-class Db(ctx: Context) : SQLiteOpenHelper(ctx, "vitriso.db", null, 3) {
+class Db(ctx: Context) : SQLiteOpenHelper(ctx, "vitriso.db", null, 4) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -38,9 +38,13 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "vitriso.db", null, 3) {
             "CREATE TABLE tracking(id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT NOT NULL, " +
                 "code TEXT NOT NULL, photo TEXT, created INTEGER NOT NULL)"
         )
+        db.execSQL("CREATE TABLE delivered(phone TEXT NOT NULL, day TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(phone, day))")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 4) {
+            db.execSQL("CREATE TABLE delivered(phone TEXT NOT NULL, day TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(phone, day))")
+        }
         if (oldVersion < 2) {
             db.execSQL("ALTER TABLE places ADD COLUMN photo TEXT")
         }
@@ -144,6 +148,30 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "vitriso.db", null, 3) {
             "SELECT 1 FROM visits WHERE phone=? AND day=?", arrayOf(phone, day)
         ).use { c -> c.moveToFirst() }
     }
+
+    /** Đã giao trong ngày: vị trí được ẩn khỏi chuyến nhưng vẫn lưu để xem lại / tìm lại. */
+    fun markDelivered(phone: String, day: String, at: Long) {
+        val cv = ContentValues()
+        cv.put("phone", phone)
+        cv.put("day", day)
+        cv.put("at", at)
+        writableDatabase.insertWithOnConflict("delivered", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun unmarkDelivered(phone: String, day: String) {
+        writableDatabase.delete("delivered", "phone=? AND day=?", arrayOf(phone, day))
+    }
+
+    fun isDelivered(phone: String, day: String): Boolean =
+        readableDatabase.rawQuery(
+            "SELECT 1 FROM delivered WHERE phone=? AND day=?", arrayOf(phone, day)
+        ).use { c -> c.moveToFirst() }
+
+    fun deliveredPlaces(day: String): List<Place> = readPlaces(
+        "SELECT p.phone,p.name,p.lat,p.lng,p.photo FROM places p JOIN delivered v ON v.phone=p.phone " +
+            "WHERE v.day=? ORDER BY v.at DESC",
+        arrayOf(day)
+    )
 
     fun todayPlaces(day: String): List<Place> = readPlaces(
         "SELECT p.phone,p.name,p.lat,p.lng,p.photo FROM places p JOIN visits v ON v.phone=p.phone " +

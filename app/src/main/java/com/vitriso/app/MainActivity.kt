@@ -86,6 +86,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var rotationOverlay: RotationGestureOverlay
     private lateinit var btnDefault: Button
     private lateinit var btnDeliver: Button
+    private lateinit var btnDelivered: Button
     private lateinit var tvTitle: TextView
     private lateinit var btnEdit: Button
     private lateinit var btnDirections: Button
@@ -253,6 +254,7 @@ class MainActivity : AppCompatActivity() {
 
         db = Db(this)
         buildUi()
+        updateDeliveredButton()
         refreshMap()
         handleIntent(intent)
 
@@ -481,6 +483,14 @@ class MainActivity : AppCompatActivity() {
         btnDeliver.visibility = View.GONE
         rowTrack.addView(btnDeliver)
         bottom.addView(rowTrack)
+
+        // Danh sách đã giao hôm nay (chỉ hiện khi có điểm đã giao)
+        btnDelivered = btn("✔ Đã giao hôm nay (0)", 1f) { showDelivered() }
+        btnDelivered.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        btnDelivered.visibility = View.GONE
+        bottom.addView(btnDelivered)
 
         // Hàng cuối: Chỉ đường | Tạo chuyến đi | Tất cả | Bàn phím
         val rowMain = LinearLayout(this)
@@ -828,7 +838,8 @@ class MainActivity : AppCompatActivity() {
         etPhone.setText(phone)
         val p = db.getPlace(phone)
         if (p != null) {
-            if (db.markVisit(phone, today())) invalidateRoute()
+            // Đã giao hôm nay thì chỉ hiện lại vị trí, không đưa trở lại chuyến đi
+            if (!db.isDelivered(phone, today()) && db.markVisit(phone, today())) invalidateRoute()
             showPlace(p)
             getLocation { loc ->
                 if (loc != null) {
@@ -1469,7 +1480,10 @@ class MainActivity : AppCompatActivity() {
         btnEdit.visibility = View.VISIBLE
         btnDirections.visibility = View.VISIBLE
         updateTrackButton()
-        btnDeliver.visibility = if (db.isMarked(p.phone, today())) View.VISIBLE else View.GONE
+        val marked = db.isMarked(p.phone, today())
+        val delivered = db.isDelivered(p.phone, today())
+        btnDeliver.text = if (delivered && !marked) "↩ Chưa giao (đưa lại)" else "✔ Đã giao"
+        btnDeliver.visibility = if (marked || delivered) View.VISIBLE else View.GONE
         if (moveMap) {
             map.controller.setZoom(zoom)
             map.controller.animateTo(GeoPoint(p.lat, p.lng))
@@ -2064,16 +2078,29 @@ class MainActivity : AppCompatActivity() {
     /** Đã giao xong một điểm: bỏ khỏi chuyến hôm nay, các điểm còn lại giữ nguyên thứ tự. */
     private fun deliverSelected() {
         val p = selected ?: return
+        if (!db.isMarked(p.phone, today()) && db.isDelivered(p.phone, today())) {
+            // Đã giao rồi mà muốn giao lại: đưa vào lại chuyến hôm nay
+            db.unmarkDelivered(p.phone, today())
+            db.markVisit(p.phone, today())
+            invalidateRoute()
+            updateDeliveredButton()
+            showPlace(p, moveMap = false)
+            toast("Đã đưa lại vào chuyến hôm nay. Bấm Tạo chuyến đi để tính lại.")
+            return
+        }
         AlertDialog.Builder(this)
             .setTitle("Đã giao xong?")
             .setMessage("Bỏ \"${p.name}\" khỏi chuyến đi hôm nay. Các điểm còn lại giữ nguyên thứ tự.")
             .setPositiveButton("Đã giao") { _, _ ->
                 db.unmarkVisit(p.phone, today())
+                db.markDelivered(p.phone, today(), System.currentTimeMillis())
                 saveOrder(savedPhones().filter { it != p.phone })
                 btnDeliver.visibility = View.GONE
                 routeLine = null
                 routeOrder = null
                 routeLegs = null
+                clearSelection()
+                updateDeliveredButton()
                 refreshMap()
                 updateInfo()
                 if (db.todayPlaces(today()).isEmpty()) {
@@ -2084,6 +2111,36 @@ class MainActivity : AppCompatActivity() {
             }
             .setNegativeButton("Hủy", null)
             .show()
+    }
+
+    /** Ẩn vị trí đang chọn (sau khi giao xong): bỏ khỏi bản đồ và bảng thông tin. */
+    private fun clearSelection() {
+        selected = null
+        dirLine = null
+        dirInfo = null
+        rowPlace.visibility = View.GONE
+        rowTrack.visibility = View.GONE
+        btnEdit.visibility = View.GONE
+        btnDirections.visibility = View.GONE
+        btnDeliver.visibility = View.GONE
+        photoBox.visibility = View.GONE
+    }
+
+    private fun updateDeliveredButton() {
+        val n = db.deliveredPlaces(today()).size
+        btnDelivered.text = "✔ Đã giao hôm nay ($n)"
+        btnDelivered.visibility = if (n > 0) View.VISIBLE else View.GONE
+    }
+
+    private fun showDelivered() {
+        cancelCaptureIfOpen()
+        val l = db.deliveredPlaces(today())
+        if (l.isEmpty()) {
+            toast("Hôm nay chưa giao điểm nào")
+            updateDeliveredButton()
+            return
+        }
+        pickPlace("Đã giao hôm nay (${l.size})", l)
     }
 
     /**
