@@ -32,6 +32,8 @@ Không đổi keystore và ID này, nếu không APK mới sẽ không cài đè
   Ảnh hiện ở ô góc phải bảng dưới, bấm vào ảnh để xem toàn màn hình (Back để thoát).
   Chưa có ảnh thì ô hiện biểu tượng máy ảnh: bấm vào để mở trang chụp và lưu ảnh cho số đó.
   Mỗi vị trí được lưu tối đa **3 ảnh**; ô góc dưới ghi số ảnh (vd 2/3). Trong màn hình xem ảnh có nút ‹ › để lướt và nút **Chụp thêm**.
+- **Quét mã vận đơn** (QR / mã vạch) gắn với vị trí của số đó: bấm **📦 Quét mã**, quét lần 1, app chụp ảnh cục hàng,
+  rồi quét lần 2 để xác nhận. Hai lần phải giống nhau thì mới lưu. Bấm **📋 Mã (n)** để xem danh sách mã và ảnh cục hàng.
 
 ## Cách dùng
 - Bấm nút gọi (biểu tượng điện thoại xanh) hoặc bấm vào một số điện thoại ở bất kỳ app nào -> hộp chọn hiện ra

@@ -21,7 +21,10 @@ data class Place(
  * places: lưu vĩnh viễn, mỗi số điện thoại chỉ một dòng.
  * visits: các ngày mà số đó được tra cứu (dùng để đánh dấu theo ngày).
  */
-class Db(ctx: Context) : SQLiteOpenHelper(ctx, "vitriso.db", null, 2) {
+/** Mã vận đơn gắn với một vị trí; ảnh cục hàng (nếu có) lưu trong thư mục photos. */
+data class Tracking(val code: String, val photo: String?, val created: Long)
+
+class Db(ctx: Context) : SQLiteOpenHelper(ctx, "vitriso.db", null, 3) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -31,11 +34,21 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "vitriso.db", null, 2) {
         db.execSQL(
             "CREATE TABLE visits(phone TEXT NOT NULL, day TEXT NOT NULL, PRIMARY KEY(phone, day))"
         )
+        db.execSQL(
+            "CREATE TABLE tracking(id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT NOT NULL, " +
+                "code TEXT NOT NULL, photo TEXT, created INTEGER NOT NULL)"
+        )
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) {
             db.execSQL("ALTER TABLE places ADD COLUMN photo TEXT")
+        }
+        if (oldVersion < 3) {
+            db.execSQL(
+                "CREATE TABLE tracking(id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT NOT NULL, " +
+                    "code TEXT NOT NULL, photo TEXT, created INTEGER NOT NULL)"
+            )
         }
     }
 
@@ -68,6 +81,30 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "vitriso.db", null, 2) {
         val cv = ContentValues()
         cv.put("name", name)
         writableDatabase.update("places", cv, "phone=?", arrayOf(phone))
+    }
+
+    fun insertTracking(phone: String, code: String, photo: String?, created: Long) {
+        val cv = ContentValues()
+        cv.put("phone", phone)
+        cv.put("code", code)
+        cv.put("photo", photo)
+        cv.put("created", created)
+        writableDatabase.insert("tracking", null, cv)
+    }
+
+    fun hasTracking(phone: String, code: String): Boolean =
+        readableDatabase.rawQuery(
+            "SELECT 1 FROM tracking WHERE phone=? AND code=?", arrayOf(phone, code)
+        ).use { c -> c.moveToFirst() }
+
+    fun trackingOf(phone: String): List<Tracking> {
+        val out = ArrayList<Tracking>()
+        readableDatabase.rawQuery(
+            "SELECT code, photo, created FROM tracking WHERE phone=? ORDER BY id", arrayOf(phone)
+        ).use { c ->
+            while (c.moveToNext()) out.add(Tracking(c.getString(0), c.getString(1), c.getLong(2)))
+        }
+        return out
     }
 
     fun setPhoto(phone: String, photo: String?) {

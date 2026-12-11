@@ -40,6 +40,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import androidx.core.content.FileProvider
 import androidx.core.location.LocationManagerCompat
 import kotlin.math.max
@@ -74,6 +76,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var rotationOverlay: RotationGestureOverlay
     private lateinit var btnDefault: Button
     private lateinit var btnDeliver: Button
+    private lateinit var rowTrack: LinearLayout
+    private lateinit var btnTrackScan: Button
+    private lateinit var btnTrackList: Button
+    // Trạng thái một lượt quét mã: lần 1 -> chụp ảnh cục hàng -> lần 2 để xác nhận
+    private var trackPhone: String? = null
+    private var trackCode: String? = null
+    private var trackPhoto: File? = null
     private lateinit var etPhone: EditText
     private lateinit var tvInfo: TextView
     private lateinit var rowPlace: LinearLayout
@@ -133,6 +142,18 @@ class MainActivity : AppCompatActivity() {
                 toast("Chưa chụp được ảnh")
             }
         }
+
+    private val scanLauncher = registerForActivityResult(ScanContract()) { result ->
+        val code = result.contents
+        if (code != null) onScanned(code)
+    }
+
+    private val cameraPermLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) scanLauncher.launch(scanOptions()) else toast("Cần quyền camera để quét mã")
+    }
+
+    private val packPhotoLauncher =
+        registerForActivityResult(ActivityResultContracts.TakePicture()) { ok -> onPackPhoto(ok) }
 
     private val pendingPerm = ArrayList<(Boolean) -> Unit>()
 
@@ -370,6 +391,15 @@ class MainActivity : AppCompatActivity() {
         rowPlace.addView(btn("Sửa tên", 1f) { editName() })
         rowPlace.addView(btn("Gọi", 0.7f) { callSelected() })
         bottom.addView(rowPlace)
+
+        rowTrack = LinearLayout(this)
+        rowTrack.orientation = LinearLayout.HORIZONTAL
+        rowTrack.visibility = View.GONE
+        btnTrackScan = btn("📦 Quét mã", 1f) { startTracking() }
+        btnTrackList = btn("📋 Mã (0)", 1f) { showTrackingList() }
+        rowTrack.addView(btnTrackScan)
+        rowTrack.addView(btnTrackList)
+        bottom.addView(rowTrack)
 
         btnDefault = btn("Đặt làm app gọi mặc định", 1f) { setAsDefault() }
         btnDefault.layoutParams = LinearLayout.LayoutParams(
@@ -913,6 +943,152 @@ class MainActivity : AppCompatActivity() {
         toast("Đã lưu ảnh (${all.size}/$MAX_PHOTOS)")
     }
 
+    // ------------------------------------------------------------------ quét mã vận đơn
+
+    private fun scanOptions(): ScanOptions = ScanOptions()
+        .setPrompt(if (trackCode == null) "Quét mã lần 1" else "Quét mã lần 2 để xác nhận")
+        .setBeepEnabled(true)
+        .setOrientationLocked(false)
+
+    private fun launchScan() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            scanLauncher.launch(scanOptions())
+        } else {
+            cameraPermLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    private fun startTracking() {
+        val p = selected ?: return
+        // Đang dở lượt quét của đúng vị trí này thì quét tiếp lần 2
+        if (trackPhone == p.phone && trackCode != null) {
+            launchScan()
+            return
+        }
+        resetTrack(keepPhoto = false)
+        trackPhone = p.phone
+        launchScan()
+    }
+
+    private fun onScanned(code: String) {
+        val phone = trackPhone ?: return
+        val first = trackCode
+        if (first == null) {
+            if (db.hasTracking(phone, code)) {
+                toast("Mã $code đã lưu cho vị trí này")
+                resetTrack(keepPhoto = false)
+                return
+            }
+            trackCode = code
+            takePackPhoto(phone)
+        } else if (code == first) {
+            saveTracking(phone, code)
+        } else {
+            AlertDialog.Builder(this)
+                .setTitle("Hai lần quét khác nhau")
+                .setMessage("Lần 1: $first\nLần 2: $code\n\nKiểm tra lại cục hàng rồi quét lại lần 2.")
+                .setCancelable(false)
+                .setPositiveButton("Quét lại lần 2") { _, _ -> launchScan() }
+                .setNegativeButton("Hủy") { _, _ -> resetTrack(keepPhoto = false) }
+                .show()
+        }
+    }
+
+    /** Sau khi quét lần 1 thì chụp ảnh cục hàng. */
+    private fun takePackPhoto(phone: String) {
+        val dir = File(filesDir, "photos")
+        dir.mkdirs()
+        val f = File(dir, "pack_${phone}_${System.currentTimeMillis()}.jpg")
+        trackPhoto = f
+        try {
+            val uri = FileProvider.getUriForFile(this, "com.vitriso.app.files", f)
+            packPhotoLauncher.launch(uri)
+        } catch (e: Exception) {
+            onPackPhoto(false)
+        }
+    }
+
+    private fun onPackPhoto(ok: Boolean) {
+        val f = trackPhoto
+        if (!ok || f == null || !f.exists()) {
+            f?.delete()
+            trackPhoto = null
+            toast("Chưa có ảnh cục hàng")
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Đã quét lần 1: $trackCode")
+            .setMessage("Quét lần 2 để xác nhận đúng mã.")
+            .setCancelable(false)
+            .setPositiveButton("Quét lần 2") { _, _ -> launchScan() }
+            .setNegativeButton("Hủy") { _, _ -> resetTrack(keepPhoto = false) }
+            .show()
+    }
+
+    private fun saveTracking(phone: String, code: String) {
+        if (db.hasTracking(phone, code)) {
+            toast("Mã này đã lưu cho vị trí này")
+            resetTrack(keepPhoto = false)
+            return
+        }
+        val photo = trackPhoto?.takeIf { it.exists() }?.name
+        db.insertTracking(phone, code, photo, System.currentTimeMillis())
+        resetTrack(keepPhoto = true)
+        toast("Đã lưu mã $code")
+        updateTrackButton()
+    }
+
+    private fun resetTrack(keepPhoto: Boolean) {
+        if (!keepPhoto) trackPhoto?.delete()
+        trackPhone = null
+        trackCode = null
+        trackPhoto = null
+    }
+
+    private fun updateTrackButton() {
+        val p = selected ?: return
+        btnTrackList.text = "📋 Mã (${db.trackingOf(p.phone).size})"
+    }
+
+    private fun showTrackingList() {
+        val p = selected ?: return
+        val items = db.trackingOf(p.phone)
+        if (items.isEmpty()) {
+            toast("Chưa có mã nào cho vị trí này")
+            return
+        }
+        val fmt = SimpleDateFormat("dd/MM HH:mm", Locale.US)
+        val labels = items.map { "${it.code}  ·  ${fmt.format(Date(it.created))}" }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Mã vận đơn (${items.size})")
+            .setItems(labels) { _, which -> showTrackingDetail(items[which]) }
+            .setNegativeButton("Đóng", null)
+            .show()
+    }
+
+    private fun showTrackingDetail(t: Tracking) {
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        box.setPadding(dp(20), dp(8), dp(20), 0)
+        val tv = TextView(this)
+        tv.text = t.code
+        tv.textSize = 18f
+        tv.setTextColor(Color.BLACK)
+        tv.setTextIsSelectable(true)
+        box.addView(tv)
+        val bmp = t.photo?.let { File(File(filesDir, "photos"), it) }?.takeIf { it.exists() }
+            ?.let { loadPhoto(it, 900) }
+        if (bmp != null) {
+            val iv = ImageView(this)
+            iv.scaleType = ImageView.ScaleType.FIT_CENTER
+            iv.setImageBitmap(bmp)
+            box.addView(iv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(260)))
+        }
+        AlertDialog.Builder(this)
+            .setView(box)
+            .setPositiveButton("Đóng", null)
+            .show()
+    }
+
     private fun askNameAndSave(phone: String, loc: Location) {
         val et = EditText(this)
         et.hint = "Tên vị trí (vd: Tiệm tạp hóa Bà Sáu)"
@@ -975,6 +1151,8 @@ class MainActivity : AppCompatActivity() {
         dirLine = null
         dirInfo = null
         rowPlace.visibility = View.VISIBLE
+        rowTrack.visibility = View.VISIBLE
+        updateTrackButton()
         btnDeliver.visibility = if (db.isMarked(p.phone, today())) View.VISIBLE else View.GONE
         map.controller.setZoom(zoom)
         map.controller.animateTo(GeoPoint(p.lat, p.lng))
