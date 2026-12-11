@@ -82,6 +82,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvTitle: TextView
     private lateinit var btnEdit: Button
     private lateinit var btnDirections: Button
+    private lateinit var btnUpdate: Button
     private lateinit var rowTrack: LinearLayout
     private lateinit var btnTrackScan: Button
     private lateinit var btnTrackList: Button
@@ -330,6 +331,14 @@ class MainActivity : AppCompatActivity() {
         top.setBackgroundColor(Color.WHITE)
         top.setPadding(dp(10), dp(6), dp(10), dp(6))
         top.elevation = dp(4).toFloat()
+
+        // Nút cập nhật góc trái phía trên
+        btnUpdate = Button(this)
+        btnUpdate.text = "Cập nhật"
+        btnUpdate.textSize = 12f
+        btnUpdate.isAllCaps = false
+        btnUpdate.setOnClickListener { checkUpdate() }
+        top.addView(btnUpdate)
 
         etPhone = EditText(this)
         etPhone.hint = "Nhập số điện thoại để tìm / lưu"
@@ -1129,6 +1138,95 @@ class MainActivity : AppCompatActivity() {
             .setView(box)
             .setPositiveButton("Đóng", null)
             .show()
+    }
+
+    // ------------------------------------------------------------------ cập nhật ứng dụng
+
+    private fun installedVersion(): Int {
+        val name = try {
+            packageManager.getPackageInfo(packageName, 0).versionName
+        } catch (e: Exception) {
+            null
+        }
+        return name?.let { Updater.parseVersion(it) } ?: 0
+    }
+
+    private fun checkUpdate() {
+        toast("Đang kiểm tra bản mới...")
+        io.execute {
+            val latest = Updater.fetchLatest()
+            runOnUiThread {
+                if (latest == null) {
+                    AlertDialog.Builder(this)
+                        .setTitle("Cập nhật")
+                        .setMessage("Không kiểm tra được bản mới. Kiểm tra mạng rồi thử lại.")
+                        .setPositiveButton("Đóng", null)
+                        .show()
+                    return@runOnUiThread
+                }
+                val cur = installedVersion()
+                if (latest.version > cur) {
+                    showUpdateAvailable(latest.version, cur)
+                } else {
+                    AlertDialog.Builder(this)
+                        .setTitle("Cập nhật")
+                        .setMessage("Bạn đang dùng bản mới nhất (1.0.$cur).")
+                        .setPositiveButton("Đóng", null)
+                        .show()
+                }
+            }
+        }
+    }
+
+    private fun showUpdateAvailable(newVersion: Int, curVersion: Int) {
+        AlertDialog.Builder(this)
+            .setTitle("Có bản mới 1.0.$newVersion")
+            .setMessage("Bạn đang dùng 1.0.$curVersion. Cập nhật ngay? Dữ liệu vị trí và ảnh sẽ được giữ nguyên.")
+            .setPositiveButton("Cập nhật") { _, _ -> startUpdate() }
+            .setNegativeButton("Để sau", null)
+            .show()
+    }
+
+    private fun startUpdate() {
+        val msg = TextView(this)
+        msg.text = "Đang tải bản mới..."
+        msg.textSize = 16f
+        msg.setPadding(dp(24), dp(16), dp(24), dp(16))
+        val dlg = AlertDialog.Builder(this)
+            .setTitle("Cập nhật")
+            .setView(msg)
+            .setCancelable(false)
+            .show()
+        io.execute {
+            val dir = File(cacheDir, "update")
+            dir.mkdirs()
+            val file = File(dir, "ViTriSo.apk")
+            val ok = Updater.download(file) { pct ->
+                runOnUiThread { msg.text = "Đang tải bản mới... $pct%" }
+            }
+            runOnUiThread {
+                dlg.dismiss()
+                if (ok) installApk(file) else toast("Tải thất bại. Kiểm tra mạng rồi thử lại.")
+            }
+        }
+    }
+
+    /** Mở trình cài đặt của hệ thống để cài đè lên bản đang dùng. */
+    private fun installApk(file: File) {
+        if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+            toast("Hãy cho phép Vị Trí Số cài ứng dụng, rồi bấm Cập nhật lại")
+            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+            return
+        }
+        try {
+            val uri = FileProvider.getUriForFile(this, "com.vitriso.app.files", file)
+            val i = Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            startActivity(i)
+        } catch (e: Exception) {
+            toast("Không mở được trình cài đặt: ${e.message}")
+        }
     }
 
     private fun askNameAndSave(phone: String, loc: Location) {

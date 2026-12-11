@@ -1,5 +1,9 @@
 # Vị Trí Số
 
+## Tải và cập nhật
+- Link tải bản mới nhất (cố định, không đổi): https://github.com/trinhconghau22111999-arch/vitridonhang/releases/latest/download/ViTriSo.apk
+- Trong app: bấm **Cập nhật** ở góc trái trên để kiểm tra bản mới. Nếu có, bấm **Cập nhật** lần nữa để tải và cài đè (dữ liệu vẫn giữ nguyên).
+
 App Android lưu vị trí hiện tại gắn với số điện thoại, xem bản đồ / khoảng cách / đường đi,
 và tính tuyến đường **ngắn nhất** đi qua tất cả các điểm đã đánh dấu trong ngày.
 

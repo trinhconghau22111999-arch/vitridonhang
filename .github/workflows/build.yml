@@ -45,6 +45,7 @@ jobs:
         run: |
           VER="1.0.${{ github.run_number }}"
           cp app/build/outputs/apk/debug/app-debug.apk "ViTriSo-v${VER}.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "ViTriSo.apk"
           echo "VER=${VER}" >> "$GITHUB_ENV"
 
       - name: Upload APK (Artifacts)
@@ -57,7 +58,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v${VER}" "ViTriSo-v${VER}.apk" \
+          gh release create "v${VER}" "ViTriSo-v${VER}.apk" "ViTriSo.apk" \
             --title "Vị Trí Số v${VER}" \
             --notes "Bản build số ${{ github.run_number }} từ commit ${{ github.sha }}" \
             --target "${{ github.sha }}"
