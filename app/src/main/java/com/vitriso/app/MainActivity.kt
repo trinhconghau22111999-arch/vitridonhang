@@ -34,6 +34,7 @@ import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.BaseAdapter
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -1797,11 +1798,52 @@ class MainActivity : AppCompatActivity() {
         pickPlace("Tất cả vị trí đã lưu (${l.size})", l)
     }
 
+    /** Danh sách vị trí: mỗi dòng có ô ảnh bên phải (ảnh đầu tiên, hoặc 📷 nếu chưa có ảnh). */
     private fun pickPlace(title: String, list: List<Place>) {
-        val names = list.map { "${it.name} – ${it.phone}" }.toTypedArray()
-        AlertDialog.Builder(this)
+        lateinit var dlg: AlertDialog
+        val adapter = object : BaseAdapter() {
+            override fun getCount(): Int = list.size
+            override fun getItem(position: Int): Any = list[position]
+            override fun getItemId(position: Int): Long = position.toLong()
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
+                val p = list[position]
+                val row = LinearLayout(this@MainActivity)
+                row.orientation = LinearLayout.HORIZONTAL
+                row.gravity = Gravity.CENTER_VERTICAL
+                row.setPadding(dp(16), dp(8), dp(12), dp(8))
+                val tv = TextView(this@MainActivity)
+                tv.text = "${p.name} – ${p.phone}"
+                tv.textSize = 16f
+                tv.setTextColor(Color.BLACK)
+                row.addView(tv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+                val files = photoFiles(p)
+                val box = FrameLayout(this@MainActivity)
+                box.setBackgroundColor(Color.parseColor("#EEEEEE"))
+                box.setOnClickListener {
+                    dlg.dismiss()
+                    showPlace(p)
+                    if (files.isEmpty()) openCapturePage(p) else openViewer(p)
+                }
+                if (files.isNotEmpty()) {
+                    val iv = ImageView(this@MainActivity)
+                    iv.scaleType = ImageView.ScaleType.CENTER_CROP
+                    iv.setImageBitmap(loadPhoto(files.first(), 200))
+                    box.addView(iv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                } else {
+                    val cam = TextView(this@MainActivity)
+                    cam.text = "📷"
+                    cam.textSize = 22f
+                    cam.gravity = Gravity.CENTER
+                    box.addView(cam, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                }
+                row.addView(box, LinearLayout.LayoutParams(dp(56), dp(56)))
+                return row
+            }
+        }
+        dlg = AlertDialog.Builder(this)
             .setTitle(title)
-            .setItems(names) { _, which -> showPlace(list[which]) }
+            .setAdapter(adapter) { _, which -> showPlace(list[which]) }
             .setNegativeButton("Đóng", null)
             .show()
     }
