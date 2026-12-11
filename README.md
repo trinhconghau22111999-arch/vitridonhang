@@ -26,7 +26,7 @@ Không đổi keystore và ID này, nếu không APK mới sẽ không cài đè
 - Muốn đổi lại: Cài đặt > Ứng dụng > Ứng dụng mặc định > Ứng dụng điện thoại.
 
 ## Khi bấm vào một số điện thoại
-- Số **đã lưu vị trí**: vào thẳng trang bản đồ hiện vị trí của số đó và khoảng cách tới bạn.
+- Số **đã lưu vị trí**: vào thẳng trang bản đồ, tự phóng **50x** vào vị trí của số đó (vẫn phóng to / thu nhỏ bằng tay được) và hiện khoảng cách tới bạn.
 - Số **chưa lưu**: hiện trang riêng với hai nút: **Lưu vị trí** và **Gọi** (gọi luôn, không cần lưu).
 - Bấm **Lưu vị trí**: dò GPS chính xác, nhập tên, có nút **Chụp ảnh** để chụp một tấm ảnh gắn với vị trí.
   Ảnh hiện ở bảng thông tin của số đó, bấm vào ảnh để xem lớn.
@@ -42,7 +42,7 @@ Không đổi keystore và ID này, nếu không APK mới sẽ không cài đè
 - Mỗi số được tìm trong ngày sẽ được đánh dấu **cam** cho hôm nay.
 - Nút **Tạo chuyến đi**: tính thứ tự đi qua tất cả điểm hôm nay sao cho tổng quãng đường ngắn nhất,
   vị trí hiện tại đánh số **0**, các điểm kế tiếp đánh số 1, 2, 3... Vẽ **đường đỏ** có dấu ">" chỉ hướng đi, nút đánh dấu đổi sang **xanh dương** kèm số thứ tự.
-- Bản đồ xoay được bằng hai ngón tay; ô số bên phải (vd **2,5x**) luôn hiện độ phóng hiện tại, bấm vào để nhập số hoặc chọn nhanh 0,5x / 1x / 2x / 4x / 8x / 16x (1x là mức xem cả khu vực).
+- Bản đồ xoay được bằng hai ngón tay; ô số bên phải (vd **2,5x**) luôn hiện độ phóng hiện tại, bấm vào để nhập số hoặc chọn nhanh 1x / 2x / 5x / 10x / 25x / 50x (1x là mức xem cả khu vực).
 - Nút **Tất cả**: xem danh sách toàn bộ điểm đã lưu.
 
 ## Ghi chú kỹ thuật

@@ -238,7 +238,8 @@ class MainActivity : AppCompatActivity() {
         rotationOverlay.isEnabled = true
         map.overlays.add(rotationOverlay)
         map.zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
-        map.controller.setZoom(14.0)
+        map.maxZoomLevel = 20.0
+        map.controller.setZoom(baseZoom)
         map.controller.setCenter(GeoPoint(10.0452, 105.7469))
         root.addView(
             map,
@@ -703,13 +704,13 @@ class MainActivity : AppCompatActivity() {
         return if (min < 60) "$min phút" else "${min / 60} giờ ${min % 60} phút"
     }
 
-    private fun showPlace(p: Place) {
+    private fun showPlace(p: Place, zoom: Double = zoomLevelFor(PIN_ZOOM_X)) {
         selected = p
         updatePlacePhoto(p)
         dirLine = null
         dirInfo = null
         rowPlace.visibility = View.VISIBLE
-        map.controller.setZoom(16.0)
+        map.controller.setZoom(zoom)
         map.controller.animateTo(GeoPoint(p.lat, p.lng))
         updateInfo()
         refreshMap()
@@ -781,7 +782,7 @@ class MainActivity : AppCompatActivity() {
             markerPlaces[m] = place
             m.setOnMarkerClickListener { mk, _ ->
                 val pl = markerPlaces[mk]
-                if (pl != null) map.post { showPlace(pl) }
+                if (pl != null) map.post { showPlace(pl, map.zoomLevelDouble.coerceAtLeast(16.0)) }
                 true
             }
         } else {
@@ -1111,8 +1112,13 @@ class MainActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------ độ phóng (x)
 
-    /** 1x = mức zoom 14 (xem cả khu vực); mỗi lần nhân đôi là một mức zoom. */
-    private val baseZoom = 14.0
+    /** Mức phóng mặc định khi mở một số đã ghim (50x). */
+    private val PIN_ZOOM_X = 50.0
+
+    /** 50x = mức zoom 19 (chi tiết nhất của bản đồ); mỗi lần nhân đôi là một mức zoom. */
+    private val baseZoom = 19.0 - Math.log(50.0) / Math.log(2.0)
+
+    private fun zoomLevelFor(x: Double): Double = baseZoom + Math.log(x) / Math.log(2.0)
 
     private fun zoomFactor(): Double = Math.pow(2.0, map.zoomLevelDouble - baseZoom)
 
@@ -1155,7 +1161,7 @@ class MainActivity : AppCompatActivity() {
             .create()
         val row = LinearLayout(this)
         row.orientation = LinearLayout.HORIZONTAL
-        for (x in listOf(0.5, 1.0, 2.0, 4.0, 8.0, 16.0)) {
+        for (x in listOf(1.0, 2.0, 5.0, 10.0, 25.0, 50.0)) {
             val b = Button(this)
             b.text = fmtX(x)
             b.textSize = 12f
