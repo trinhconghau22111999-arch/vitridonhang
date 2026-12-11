@@ -1,6 +1,7 @@
 package com.vitriso.app
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -14,6 +15,9 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import android.telecom.PhoneAccount
+import android.telecom.PhoneAccountHandle
+import android.telecom.TelecomManager
 import androidx.core.content.ContextCompat
 
 /** Trang bàn phím gọi điện. */
@@ -22,13 +26,22 @@ class DialerActivity : AppCompatActivity() {
     private lateinit var tvNumber: TextView
     private val sb = StringBuilder()
     private var pendingNumber: String? = null
+    private var pendingHandle: PhoneAccountHandle? = null
+    private lateinit var last: LinearLayout
+    private var callBtn: Button? = null
+    private val simBtns = ArrayList<Button>()
+
+    private val phonePermLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { loadSimButtons(false) }
 
     private val permLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
             val n = pendingNumber
             pendingNumber = null
             if (n != null) {
-                if (ok) call(n) else Toast.makeText(this, "Cần cấp quyền gọi điện", Toast.LENGTH_LONG).show()
+                val h = pendingHandle
+                pendingHandle = null
+                if (ok) call(n, h) else Toast.makeText(this, "Cần cấp quyền gọi điện", Toast.LENGTH_LONG).show()
             }
         }
 
@@ -87,10 +100,11 @@ class DialerActivity : AppCompatActivity() {
             root.addView(row)
         }
 
-        val last = LinearLayout(this)
+        last = LinearLayout(this)
         last.orientation = LinearLayout.HORIZONTAL
         last.addView(key("Vị trí", { openLocation() }).also { it.textSize = 14f })
         val callBtn = key("Gọi", { startCall() })
+        this.callBtn = callBtn
         callBtn.textSize = 18f
         callBtn.setTextColor(Color.WHITE)
         callBtn.setBackgroundColor(Color.parseColor("#2E7D32"))
@@ -107,6 +121,7 @@ class DialerActivity : AppCompatActivity() {
         root.addView(back)
 
         setContentView(root)
+        loadSimButtons()
 
         val d = intent?.data
         if (d?.scheme == "tel") {
@@ -134,23 +149,65 @@ class DialerActivity : AppCompatActivity() {
         tvNumber.text = sb.toString()
     }
 
-    private fun startCall() {
+    private fun startCall(h: PhoneAccountHandle? = null) {
         val n = sb.toString()
         if (n.isEmpty()) return
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) ==
             PackageManager.PERMISSION_GRANTED
         ) {
-            call(n)
+            call(n, h)
         } else {
             pendingNumber = n
+            pendingHandle = h
             permLauncher.launch(Manifest.permission.CALL_PHONE)
         }
     }
 
+    /** Các SIM đang dùng để gọi (máy hai SIM sẽ có hai tài khoản). */
+    private fun simAccounts(): List<PhoneAccountHandle> {
+        return try {
+            val tm = getSystemService(Context.TELECOM_SERVICE) as TelecomManager
+            tm.callCapablePhoneAccounts.filter { h ->
+                tm.getPhoneAccount(h)?.hasCapabilities(PhoneAccount.CAPABILITY_SIM_SUBSCRIPTION) == true
+            }
+        } catch (e: SecurityException) {
+            emptyList()
+        }
+    }
+
+    /** Máy hai SIM: hiện Gọi SIM 1 và Gọi SIM 2 để chọn. Máy một SIM: giữ nút Gọi như cũ. */
+    private fun loadSimButtons(askPerm: Boolean = true) {
+        val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE) ==
+            PackageManager.PERMISSION_GRANTED
+        if (!granted && askPerm) {
+            phonePermLauncher.launch(Manifest.permission.READ_PHONE_STATE)
+            return
+        }
+        simBtns.forEach { last.removeView(it) }
+        simBtns.clear()
+        val sims = if (granted) simAccounts() else emptyList()
+        val single = callBtn
+        if (sims.size >= 2) {
+            single?.visibility = View.GONE
+            sims.take(2).forEachIndexed { i, h ->
+                val b = key("Gọi SIM ${i + 1}", { startCall(h) })
+                b.textSize = 15f
+                b.setTextColor(Color.WHITE)
+                b.setBackgroundColor(Color.parseColor("#2E7D32"))
+                last.addView(b, 1 + i)
+                simBtns.add(b)
+            }
+        } else {
+            single?.visibility = View.VISIBLE
+        }
+    }
+
     @android.annotation.SuppressLint("MissingPermission")
-    private fun call(n: String) {
+    private fun call(n: String, h: PhoneAccountHandle?) {
         try {
-            startActivity(Intent(Intent.ACTION_CALL, Uri.fromParts("tel", n, null)))
+            val i = Intent(Intent.ACTION_CALL, Uri.fromParts("tel", n, null))
+            if (h != null) i.putExtra(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, h)
+            startActivity(i)
         } catch (e: Exception) {
             Toast.makeText(this, "Không gọi được", Toast.LENGTH_LONG).show()
         }
