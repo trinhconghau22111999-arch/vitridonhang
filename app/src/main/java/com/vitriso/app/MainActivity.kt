@@ -72,18 +72,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var db: Db
     private lateinit var map: MapView
     private lateinit var rotationOverlay: RotationGestureOverlay
-    private lateinit var etPhone: EditText
-    private lateinit var tvInfo: TextView
-    private lateinit var rowPlace: LinearLayout
     private lateinit var btnDefault: Button
-    private lateinit var btnZoom: Button
     private lateinit var ivPhoto: ImageView
     private lateinit var unsavedPage: LinearLayout
     private lateinit var tvUnsavedNum: TextView
     private var unsavedPhone: String? = null
     private var savePhotoView: ImageView? = null
     private var savePhotoFile: File? = null
-    private lateinit var topPanel: View
     private lateinit var bottomPanel: View
 
     private val io = Executors.newSingleThreadExecutor()
@@ -99,10 +94,6 @@ class MainActivity : AppCompatActivity() {
     private var routeLine: List<LL>? = null
     private var routeTotal = 0.0
     private var routeByRoad = false
-
-    // Đường đi tới một địa điểm
-    private var dirLine: List<LL>? = null
-    private var dirInfo: String? = null
 
     private val pendingPerm = ArrayList<(Boolean) -> Unit>()
 
@@ -169,7 +160,6 @@ class MainActivity : AppCompatActivity() {
                 }
                 centered = true
                 refreshMap()
-                updateInfo()
             }
         }
     }
@@ -248,41 +238,6 @@ class MainActivity : AppCompatActivity() {
             )
         )
 
-        // Thanh tìm số phía trên
-        val top = LinearLayout(this)
-        topPanel = top
-        top.orientation = LinearLayout.HORIZONTAL
-        top.gravity = Gravity.CENTER_VERTICAL
-        top.setBackgroundColor(Color.WHITE)
-        top.setPadding(dp(10), dp(6), dp(10), dp(6))
-        top.elevation = dp(4).toFloat()
-
-        etPhone = EditText(this)
-        etPhone.hint = "Nhập số điện thoại để tìm / lưu"
-        etPhone.inputType = InputType.TYPE_CLASS_PHONE
-        etPhone.setSingleLine(true)
-        etPhone.imeOptions = EditorInfo.IME_ACTION_SEARCH
-        etPhone.setOnEditorActionListener { _, _, _ ->
-            handleText(etPhone.text.toString())
-            true
-        }
-        top.addView(
-            etPhone,
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        )
-        val bFind = Button(this)
-        bFind.text = "Tìm"
-        bFind.setOnClickListener { handleText(etPhone.text.toString()) }
-        top.addView(bFind)
-        root.addView(
-            top,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP
-            )
-        )
-
         // Bảng thông tin phía dưới
         val bottom = LinearLayout(this)
         bottomPanel = bottom
@@ -298,24 +253,6 @@ class MainActivity : AppCompatActivity() {
         val lpPhoto = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(100))
         lpPhoto.bottomMargin = dp(6)
         bottom.addView(ivPhoto, lpPhoto)
-
-        tvInfo = TextView(this)
-        tvInfo.textSize = 14f
-        tvInfo.setTextColor(Color.BLACK)
-        val sv = ScrollView(this)
-        sv.addView(tvInfo)
-        bottom.addView(
-            sv,
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(120))
-        )
-
-        rowPlace = LinearLayout(this)
-        rowPlace.orientation = LinearLayout.HORIZONTAL
-        rowPlace.visibility = View.GONE
-        rowPlace.addView(btn("Chỉ đường", 1f) { directions() })
-        rowPlace.addView(btn("Sửa tên", 1f) { editName() })
-        rowPlace.addView(btn("Gọi", 0.7f) { callSelected() })
-        bottom.addView(rowPlace)
 
         btnDefault = btn("Đặt làm app gọi mặc định", 1f) { setAsDefault() }
         btnDefault.layoutParams = LinearLayout.LayoutParams(
@@ -338,31 +275,6 @@ class MainActivity : AppCompatActivity() {
                 Gravity.BOTTOM
             )
         )
-
-        // Ô hiện độ phóng (vd 2,5x). Bấm vào để nhập hoặc chọn mức phóng cố định.
-        btnZoom = Button(this)
-        btnZoom.textSize = 18f
-        btnZoom.isAllCaps = false
-        btnZoom.setPadding(0, 0, 0, 0)
-        btnZoom.minWidth = 0
-        btnZoom.minHeight = 0
-        btnZoom.elevation = dp(6).toFloat()
-        btnZoom.setOnClickListener { askZoom() }
-        root.addView(
-            btnZoom,
-            FrameLayout.LayoutParams(dp(76), dp(52), Gravity.TOP or Gravity.END).also {
-                it.topMargin = dp(90)
-                it.rightMargin = dp(10)
-            }
-        )
-        map.addMapListener(object : MapListener {
-            override fun onScroll(event: ScrollEvent?): Boolean = false
-            override fun onZoom(event: ZoomEvent?): Boolean {
-                updateZoomLabel()
-                return false
-            }
-        })
-        updateZoomLabel()
 
         // Trang cho số chưa lưu vị trí
         unsavedPage = LinearLayout(this)
@@ -420,7 +332,6 @@ class MainActivity : AppCompatActivity() {
         )
 
         setContentView(root)
-        updateInfo()
     }
 
     // ------------------------------------------------------------------ vị trí
@@ -531,14 +442,12 @@ class MainActivity : AppCompatActivity() {
             toast("Không tìm thấy số điện thoại hợp lệ")
             return
         }
-        etPhone.setText(phone)
         val p = db.getPlace(phone)
         if (p != null) {
             if (db.markVisit(phone, today())) invalidateRoute()
             showPlace(p)
             getLocation { loc ->
                 if (loc != null) {
-                    updateInfo()
                     refreshMap()
                 }
             }
@@ -699,53 +608,13 @@ class MainActivity : AppCompatActivity() {
     private fun fmtDist(m: Double): String =
         if (m < 1000) "${m.toInt()} m" else String.format(Locale.US, "%.1f km", m / 1000.0)
 
-    private fun fmtTime(sec: Double): String {
-        val min = (sec / 60).toInt()
-        return if (min < 60) "$min phút" else "${min / 60} giờ ${min % 60} phút"
-    }
-
     private fun showPlace(p: Place, zoom: Double = zoomLevelFor(PIN_ZOOM_X)) {
         selected = p
         map.mapOrientation = 0f
         updatePlacePhoto(p)
-        dirLine = null
-        dirInfo = null
-        rowPlace.visibility = View.VISIBLE
         map.controller.setZoom(zoom)
         map.controller.animateTo(GeoPoint(p.lat, p.lng))
-        updateInfo()
         refreshMap()
-    }
-
-    private fun updateInfo() {
-        val sb = StringBuilder()
-        val p = selected
-        if (p != null) {
-            sb.append("📍 ").append(p.name).append("\n☎ ").append(p.phone).append("\n")
-            val l = curLoc
-            if (l != null) {
-                val d = Geo.haversine(l.latitude, l.longitude, p.lat, p.lng)
-                sb.append("Cách bạn ").append(fmtDist(d)).append(" (đường chim bay)\n")
-            } else {
-                sb.append("Chưa có vị trí hiện tại của bạn\n")
-            }
-            dirInfo?.let { sb.append(it).append("\n") }
-        } else {
-            sb.append(
-                "Bôi chọn một số điện thoại ở bất kỳ app nào rồi chọn \"Lưu vị trí\", " +
-                    "hoặc nhập số ở ô phía trên.\n"
-            )
-        }
-        val order = routeOrder
-        val legs = routeLegs
-        if (order != null && legs != null) {
-            sb.append("\n🔴 Tuyến ngắn nhất hôm nay: ").append(fmtDist(routeTotal))
-                .append(if (routeByRoad) " (theo đường)" else " (chim bay)").append("\n")
-            order.forEachIndexed { i, pl ->
-                sb.append("${i + 1}. ${pl.name} (${pl.phone}) +${fmtDist(legs[i])}\n")
-            }
-        }
-        tvInfo.text = sb.toString()
     }
 
     private fun invalidateRoute() {
@@ -805,14 +674,6 @@ class MainActivity : AppCompatActivity() {
             map.overlays.add(pl)
             map.overlays.add(ArrowLineOverlay(pts.map { GeoPoint(it.lat, it.lng) }, resources.displayMetrics.density))
         }
-        dirLine?.let { pts ->
-            val pl = Polyline()
-            pl.setPoints(pts.map { GeoPoint(it.lat, it.lng) })
-            pl.outlinePaint.color = purple
-            pl.outlinePaint.strokeWidth = dp(4).toFloat()
-            map.overlays.add(pl)
-        }
-
         val order = routeOrder
         val todayList = db.todayPlaces(today())
         for (p in todayList) {
@@ -835,11 +696,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     // ------------------------------------------------------------------ các nút
-
-    private fun callSelected() {
-        val p = selected ?: return
-        callNumber(p.phone)
-    }
 
     private fun callNumber(num: String) {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) ==
@@ -945,31 +801,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun editName() {
-        val p = selected ?: return
-        val et = EditText(this)
-        et.setText(p.name)
-        et.setSelection(et.text.length)
-        et.setSingleLine(true)
-        val box = FrameLayout(this)
-        box.setPadding(dp(20), dp(8), dp(20), 0)
-        box.addView(et)
-        AlertDialog.Builder(this)
-            .setTitle("Sửa tên vị trí")
-            .setView(box)
-            .setPositiveButton("Lưu") { _, _ ->
-                val name = et.text.toString().trim().ifEmpty { p.phone }
-                db.updateName(p.phone, name)
-                val np = p.copy(name = name)
-                selected = np
-                routeOrder = routeOrder?.map { if (it.phone == p.phone) np else it }
-                updateInfo()
-                refreshMap()
-            }
-            .setNegativeButton("Hủy", null)
-            .show()
-    }
-
     private fun showAll() {
         val l = db.allPlaces()
         if (l.isEmpty()) {
@@ -988,34 +819,6 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun directions() {
-        val p = selected ?: return
-        getLocation { loc ->
-            if (loc == null) {
-                toast("Không lấy được vị trí hiện tại")
-                return@getLocation
-            }
-            dirInfo = "Đang tìm đường…"
-            updateInfo()
-            refreshMap()
-            map.post { fitCurrentAndTarget(loc, p) }
-            io.execute {
-                val rr = Osrm.route(listOf(LL(loc.latitude, loc.longitude), LL(p.lat, p.lng)))
-                runOnUiThread {
-                    if (rr == null) {
-                        dirLine = null
-                        dirInfo = "Không tìm được đường (cần có mạng)."
-                    } else {
-                        dirLine = rr.points
-                        dirInfo = "🧭 Đường đi: ${fmtDist(rr.meters)}, khoảng ${fmtTime(rr.seconds)}"
-                    }
-                    updateInfo()
-                    refreshMap()
-                }
-            }
-        }
-    }
-
     // ------------------------------------------------------------------ tạo chuyến đi
 
     private fun computeRoute() {
@@ -1024,14 +827,11 @@ class MainActivity : AppCompatActivity() {
             toast("Hôm nay chưa đánh dấu vị trí nào")
             return
         }
-        tvInfo.text = "Đang lấy vị trí hiện tại…"
         getLocation { loc ->
             if (loc == null) {
                 toast("Không lấy được vị trí hiện tại")
-                updateInfo()
                 return@getLocation
             }
-            tvInfo.text = "Đang tính tuyến ngắn nhất qua ${pts.size} điểm…"
             io.execute {
                 val nodes = ArrayList<LL>()
                 nodes.add(LL(loc.latitude, loc.longitude))
@@ -1064,9 +864,6 @@ class MainActivity : AppCompatActivity() {
                     routeLine = rr?.points ?: wp
                     routeTotal = rr?.meters ?: total
                     routeByRoad = (road != null && rr != null)
-                    dirLine = null
-                    dirInfo = null
-                    updateInfo()
                     refreshMap()
                     val all = ArrayList<GeoPoint>()
                     routeLine?.forEach { all.add(GeoPoint(it.lat, it.lng)) }
@@ -1079,7 +876,7 @@ class MainActivity : AppCompatActivity() {
 
     /**
      * Phóng bản đồ vừa đủ để thấy cả tuyến đường trong vùng nhìn thấy
-     * (trừ thanh tìm số phía trên và bảng nút phía dưới), chừa lề cho dễ nhìn.
+     * (trừ bảng thông tin phía dưới), chừa lề cho dễ nhìn.
      */
     private fun fitRoute(points: List<GeoPoint>) {
         if (points.size < 2) return
@@ -1087,10 +884,9 @@ class MainActivity : AppCompatActivity() {
             map.mapOrientation = 0f
             val w = map.width
             val h = map.height
-            val topH = topPanel.height
             val botH = bottomPanel.height
             val pad = dp(28)
-            val visH = h - topH - botH - 2 * pad
+            val visH = h - botH - 2 * pad
             val visW = w - 2 * pad
             if (visH < dp(80) || visW < dp(80)) {
                 map.zoomToBoundingBox(BoundingBox.fromGeoPoints(points), true, dp(40))
@@ -1123,67 +919,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun zoomLevelFor(x: Double): Double = baseZoom + Math.log(x) / Math.log(2.0)
 
-    private fun zoomFactor(): Double = Math.pow(2.0, map.zoomLevelDouble - baseZoom)
-
-    private fun fmtX(x: Double): String {
-        val t = if (x >= 10) String.format(Locale.US, "%.0f", x) else String.format(Locale.US, "%.1f", x)
-        return t.removeSuffix(".0").replace('.', ',') + "x"
-    }
-
-    private fun updateZoomLabel() {
-        btnZoom.text = fmtX(zoomFactor())
-    }
-
-    private fun setZoomFactor(x: Double) {
-        val minX = Math.pow(2.0, 3.0 - baseZoom)
-        val maxX = Math.pow(2.0, map.maxZoomLevel - baseZoom)
-        val f = x.coerceIn(minX, maxX)
-        map.controller.setZoom(baseZoom + Math.log(f) / Math.log(2.0))
-        updateZoomLabel()
-    }
-
-    private fun askZoom() {
-        val et = EditText(this)
-        et.inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-        et.hint = "Nhập độ phóng, ví dụ 2,5"
-        et.setSingleLine(true)
-        et.setText(fmtX(zoomFactor()).removeSuffix("x"))
-        et.selectAll()
-        val box = LinearLayout(this)
-        box.orientation = LinearLayout.VERTICAL
-        box.setPadding(dp(20), dp(8), dp(20), 0)
-        box.addView(et)
-        val dlg = AlertDialog.Builder(this)
-            .setTitle("Độ phóng bản đồ")
-            .setView(box)
-            .setPositiveButton("Đặt") { _, _ ->
-                val v = et.text.toString().trim().replace(',', '.').toDoubleOrNull()
-                if (v == null || v <= 0) toast("Nhập một số lớn hơn 0") else setZoomFactor(v)
-            }
-            .setNegativeButton("Hủy", null)
-            .create()
-        val row = LinearLayout(this)
-        row.orientation = LinearLayout.HORIZONTAL
-        for (x in listOf(1.0, 2.0, 5.0, 10.0, 25.0, 50.0)) {
-            val b = Button(this)
-            b.text = fmtX(x)
-            b.textSize = 12f
-            b.isAllCaps = false
-            b.setPadding(0, 0, 0, 0)
-            b.minWidth = 0
-            b.setOnClickListener {
-                setZoomFactor(x)
-                dlg.dismiss()
-            }
-            row.addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        }
-        box.addView(row)
-        dlg.show()
-    }
-
     /**
      * Xoay bản đồ để vị trí hiện tại nằm ngay phía dưới (Nam), vị trí cần tới nằm phía trên (Bắc),
-     * rồi phóng to hết cỡ mà vẫn thấy cả hai điểm trong vùng nhìn thấy (trừ thanh trên và bảng nút dưới).
+     * rồi phóng to hết cỡ mà vẫn thấy cả hai điểm trong vùng nhìn thấy (trừ bảng nút dưới).
      */
     private fun fitCurrentAndTarget(cur: Location, p: Place) {
         try {
@@ -1204,10 +942,9 @@ class MainActivity : AppCompatActivity() {
             // xoay bản đồ để hướng đó trỏ lên trên màn hình
             map.mapOrientation = (-bearing).toFloat()
 
-            val topH = topPanel.height
             val botH = bottomPanel.height
             val pad = dp(48)
-            val visH = (map.height - topH - botH - 2 * pad).coerceAtLeast(dp(60))
+            val visH = (map.height - botH - 2 * pad).coerceAtLeast(dp(60))
             val midLat = (cur.latitude + p.lat) / 2
             val cosLat = Math.cos(Math.toRadians(midLat)).coerceAtLeast(0.05)
             val earth = 2 * Math.PI * 6378137.0
@@ -1217,7 +954,7 @@ class MainActivity : AppCompatActivity() {
             val res = earth * cosLat / (256.0 * Math.pow(2.0, zoom)) // mét / điểm ảnh
 
             // đặt tâm bản đồ sao cho trung điểm nằm giữa vùng nhìn thấy
-            val shiftPx = (botH - topH) / 2.0
+            val shiftPx = botH / 2.0
             val away = Math.toRadians(bearing + 180.0) // lùi về phía vị trí hiện tại
             val shiftM = shiftPx * res
             val cLat = midLat + Math.toDegrees(shiftM * Math.cos(away) / 6371000.0)
