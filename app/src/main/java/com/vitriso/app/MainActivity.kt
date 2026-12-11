@@ -1362,7 +1362,7 @@ class MainActivity : AppCompatActivity() {
             .create()
         val row = LinearLayout(this)
         row.orientation = LinearLayout.HORIZONTAL
-        for (x in listOf(1.0, 2.0, 5.0, 10.0, 25.0, 50.0)) {
+        for (x in listOf(1.0, 2.0, 5.0, 10.0, 25.0, 50.0, 100.0)) {
             val b = Button(this)
             b.text = fmtX(x)
             b.textSize = 12f
