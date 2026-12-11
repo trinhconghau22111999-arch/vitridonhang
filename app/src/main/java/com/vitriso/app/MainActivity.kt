@@ -416,9 +416,7 @@ class MainActivity : AppCompatActivity() {
 
         val rowMain = LinearLayout(this)
         rowMain.orientation = LinearLayout.HORIZONTAL
-        val bRoute = btn("Tạo chuyến đi", 2f) { computeRoute() }
-        bRoute.setOnLongClickListener { confirmRecomputeRoute(); true }
-        rowMain.addView(bRoute)
+        rowMain.addView(btn("Tạo chuyến đi", 2f) { computeRoute() })
         rowMain.addView(btn("Tất cả", 1f) { showAll() })
         rowMain.addView(btn("Bàn phím", 1f) { startActivity(Intent(this, DialerActivity::class.java)) })
         bottom.addView(rowMain)
@@ -1537,38 +1535,6 @@ class MainActivity : AppCompatActivity() {
     private fun savedRoute(todayList: List<Place>): List<Place> =
         savedPhones().mapNotNull { ph -> todayList.firstOrNull { it.phone == ph } }
 
-    /** Chèn các điểm mới vào chuỗi đã có, mỗi điểm vào chỗ làm tăng quãng đường ít nhất. */
-    private fun insertNew(d: Array<DoubleArray>, base: List<Int>, newIdx: List<Int>): List<Int> {
-        val seq = base.toMutableList()
-        for (x in newIdx) {
-            var bestPos = seq.size
-            var bestDelta = Double.MAX_VALUE
-            for (pos in 0..seq.size) {
-                val prev = if (pos == 0) 0 else seq[pos - 1] + 1
-                val delta = if (pos == seq.size) {
-                    d[prev][x + 1]
-                } else {
-                    d[prev][x + 1] + d[x + 1][seq[pos] + 1] - d[prev][seq[pos] + 1]
-                }
-                if (delta < bestDelta) {
-                    bestDelta = delta
-                    bestPos = pos
-                }
-            }
-            seq.add(bestPos, x)
-        }
-        return seq
-    }
-
-    private fun confirmRecomputeRoute() {
-        AlertDialog.Builder(this)
-            .setTitle("Tính lại thứ tự?")
-            .setMessage("Thứ tự các điểm hiện tại sẽ được thay bằng thứ tự ngắn nhất mới.")
-            .setPositiveButton("Tính lại") { _, _ -> computeRoute(force = true) }
-            .setNegativeButton("Hủy", null)
-            .show()
-    }
-
     /** Đã giao xong một điểm: bỏ khỏi chuyến hôm nay, các điểm còn lại giữ nguyên thứ tự. */
     private fun deliverSelected() {
         val p = selected ?: return
@@ -1595,10 +1561,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * Tạo chuyến đi. Nếu đã có chuyến hôm nay thì giữ nguyên thứ tự các điểm còn lại,
-     * điểm mới chèn vào chỗ hợp lý. force = true thì tối ưu lại toàn bộ từ vị trí hiện tại.
+     * Tạo chuyến đi: tính thứ tự NGẮN NHẤT đi qua tất cả điểm hôm nay, xuất phát từ vị trí hiện tại
+     * (theo đường đi thật nếu có mạng, không thì theo đường chim bay).
      */
-    private fun computeRoute(force: Boolean = false) {
+    private fun computeRoute() {
         val pts = db.todayPlaces(today())
         if (pts.isEmpty()) {
             toast("Hôm nay chưa đánh dấu vị trí nào")
@@ -1622,13 +1588,7 @@ class MainActivity : AppCompatActivity() {
                     DoubleArray(nodes.size) { j -> Geo.haversine(nodes[i], nodes[j]) }
                 }
 
-                val kept: List<Int> = if (force) emptyList() else
-                    savedPhones().mapNotNull { ph -> pts.indexOfFirst { it.phone == ph }.takeIf { it >= 0 } }
-                val seq: List<Int> = if (kept.isEmpty()) {
-                    Tsp.solve(d).toList()
-                } else {
-                    insertNew(d, kept, pts.indices.filter { it !in kept })
-                }
+                val seq: List<Int> = Tsp.solve(d).toList()
                 val ordered = seq.map { pts[it] }
                 saveOrder(ordered.map { it.phone })
 

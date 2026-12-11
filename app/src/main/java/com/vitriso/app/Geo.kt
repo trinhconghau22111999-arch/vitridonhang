@@ -34,7 +34,7 @@ object Tsp {
         val n = d.size - 1
         if (n <= 0) return IntArray(0)
         if (n == 1) return intArrayOf(0)
-        return if (n <= 13) heldKarp(d, n) else heuristic(d, n)
+        return if (n <= 15) heldKarp(d, n) else heuristic(d, n)
     }
 
     // Tối ưu tuyệt đối (quy hoạch động Held-Karp)
@@ -80,12 +80,14 @@ object Tsp {
         return c
     }
 
-    // Nhiều điểm: gần nhất + cải tiến 2-opt và Or-opt (rất sát tối ưu)
-    private fun heuristic(d: Array<DoubleArray>, n: Int): IntArray {
+    /** Tuyến tham lam: đi điểm gần nhất chưa qua, bắt đầu từ điểm xuất phát s. */
+    private fun greedy(d: Array<DoubleArray>, n: Int, s: Int): ArrayList<Int> {
         val used = BooleanArray(n)
         val o = ArrayList<Int>(n)
-        var cur = 0
-        for (i in 0 until n) {
+        used[s] = true
+        o.add(s)
+        var cur = s + 1
+        for (step in 1 until n) {
             var b = -1
             var bd = Double.MAX_VALUE
             for (j in 0 until n) {
@@ -98,13 +100,17 @@ object Tsp {
             o.add(b)
             cur = b + 1
         }
+        return o
+    }
+
+    /** Cải tiến tuyến bằng 2-opt (đảo đoạn) và Or-opt (dời một điểm) cho tới khi không giảm được nữa. */
+    private fun improve(d: Array<DoubleArray>, n: Int, o: ArrayList<Int>): ArrayList<Int> {
         var best = cost(d, o)
         var improved = true
         var rounds = 0
         while (improved && rounds < 300) {
             improved = false
             rounds++
-            // 2-opt: đảo một đoạn
             for (i in 0 until n - 1) {
                 for (j in i + 1 until n) {
                     o.subList(i, j + 1).reverse()
@@ -117,7 +123,6 @@ object Tsp {
                     }
                 }
             }
-            // Or-opt: dời một điểm sang vị trí khác
             for (i in 0 until n) {
                 for (p in 0 until n) {
                     if (p == i) continue
@@ -134,6 +139,22 @@ object Tsp {
                 }
             }
         }
-        return o.toIntArray()
+        return o
+    }
+
+    // Nhiều điểm: thử nhiều điểm xuất phát (6 điểm gần vị trí hiện tại nhất), giữ tuyến ngắn nhất
+    private fun heuristic(d: Array<DoubleArray>, n: Int): IntArray {
+        val starts = (0 until n).sortedBy { d[0][it + 1] }.take(6)
+        var bestOrder: ArrayList<Int>? = null
+        var bestCost = Double.MAX_VALUE
+        for (s in starts) {
+            val o = improve(d, n, greedy(d, n, s))
+            val c = cost(d, o)
+            if (c < bestCost) {
+                bestCost = c
+                bestOrder = o
+            }
+        }
+        return bestOrder!!.toIntArray()
     }
 }
