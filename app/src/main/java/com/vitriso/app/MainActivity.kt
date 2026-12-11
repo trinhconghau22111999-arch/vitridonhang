@@ -2,6 +2,7 @@ package com.vitriso.app
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -12,6 +13,7 @@ import android.graphics.drawable.BitmapDrawable
 import android.location.Location
 import android.location.LocationManager
 import android.net.Uri
+import android.provider.Settings
 import android.os.Bundle
 import android.os.SystemClock
 import android.text.InputType
@@ -61,6 +63,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvInfo: TextView
     private lateinit var rowPlace: LinearLayout
     private lateinit var btnToggle: Button
+    private lateinit var btnDefault: Button
 
     private val io = Executors.newSingleThreadExecutor()
     private val markerPlaces = HashMap<Marker, Place>()
@@ -81,6 +84,16 @@ class MainActivity : AppCompatActivity() {
     private var dirInfo: String? = null
 
     private val pendingPerm = ArrayList<(Boolean) -> Unit>()
+
+    private var pendingCall: String? = null
+    private val callPermLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+            val num = pendingCall
+            pendingCall = null
+            if (num != null) {
+                if (ok) placeCall(num) else dialOtherApp(num)
+            }
+        }
 
     private val permLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
@@ -136,6 +149,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         map.onResume()
+        btnDefault.visibility = if (isDefaultForTel()) View.GONE else View.VISIBLE
     }
 
     override fun onPause() {
@@ -259,6 +273,12 @@ class MainActivity : AppCompatActivity() {
         rowPlace.addView(btn("Gọi", 0.7f) { callSelected() })
         rowPlace.addView(btnToggle)
         bottom.addView(rowPlace)
+
+        btnDefault = btn("Đặt làm app gọi mặc định (bấm số là vào app)", 1f) { setAsDefault() }
+        btnDefault.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        bottom.addView(btnDefault)
 
         val rowMain = LinearLayout(this)
         rowMain.orientation = LinearLayout.HORIZONTAL
@@ -590,7 +610,98 @@ class MainActivity : AppCompatActivity() {
 
     private fun callSelected() {
         val p = selected ?: return
-        startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + p.phone)))
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            placeCall(p.phone)
+        } else {
+            pendingCall = p.phone
+            callPermLauncher.launch(Manifest.permission.CALL_PHONE)
+        }
+    }
+
+    /** Gọi thẳng qua hệ thống (không đi vòng lại chính app này dù đã đặt mặc định). */
+    @SuppressLint("MissingPermission")
+    private fun placeCall(num: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_CALL, Uri.parse("tel:$num")))
+        } catch (e: Exception) {
+            dialOtherApp(num)
+        }
+    }
+
+    /** Mở app gọi khác (loại chính app này ra) để tránh lặp vòng. */
+    private fun dialOtherApp(num: String) {
+        val dial = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$num"))
+        val chooser = Intent.createChooser(dial, "Gọi bằng")
+        chooser.putExtra(
+            Intent.EXTRA_EXCLUDE_COMPONENTS,
+            arrayOf(
+                ComponentName(this, "com.vitriso.app.MainActivity"),
+                ComponentName(this, "com.vitriso.app.GoiSoAlias"),
+                ComponentName(this, "com.vitriso.app.LuuViTriAlias")
+            )
+        )
+        try {
+            startActivity(chooser)
+        } catch (e: Exception) {
+            toast("Không mở được app gọi")
+        }
+    }
+
+    // ------------------------------------------------------------------ app gọi mặc định
+
+    private fun telIntent() = Intent(Intent.ACTION_DIAL, Uri.parse("tel:0123456789"))
+
+    /** True khi bấm số điện thoại thì hệ thống mở thẳng app này (đã chọn "Luôn"). */
+    private fun isDefaultForTel(): Boolean {
+        return try {
+            val ri = packageManager.resolveActivity(telIntent(), PackageManager.MATCH_DEFAULT_ONLY)
+            ri?.activityInfo?.packageName == packageName
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    private fun setAsDefault() {
+        val ri = try {
+            packageManager.resolveActivity(telIntent(), PackageManager.MATCH_DEFAULT_ONLY)
+        } catch (e: Exception) {
+            null
+        }
+        val pkg = ri?.activityInfo?.packageName
+        if (pkg == "android" || pkg == "com.android.internal.app" || pkg == null) {
+            // Chưa có app mặc định: hộp chọn sẽ hiện, chọn Vị Trí Số rồi bấm "Luôn"
+            AlertDialog.Builder(this)
+                .setTitle("Đặt làm app gọi mặc định")
+                .setMessage("Hộp chọn sắp hiện ra. Chọn \"Vị Trí Số (lưu vị trí)\" rồi bấm \"Luôn\" (Always).")
+                .setPositiveButton("Tiếp tục") { _, _ ->
+                    try {
+                        startActivity(telIntent())
+                    } catch (e: Exception) {
+                        toast("Không mở được hộp chọn")
+                    }
+                }
+                .setNegativeButton("Hủy", null)
+                .show()
+        } else {
+            // Đang có app khác giữ mặc định: phải xóa mặc định của app đó
+            AlertDialog.Builder(this)
+                .setTitle("Đang có app gọi khác làm mặc định")
+                .setMessage(
+                    "Vào Cài đặt > Ứng dụng > app gọi hiện tại > Mở theo mặc định (hoặc Đặt làm mặc định) " +
+                        "> Xóa mặc định. Sau đó quay lại bấm nút này lần nữa."
+                )
+                .setPositiveButton("Mở Cài đặt") { _, _ ->
+                    try {
+                        startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+                    } catch (e: Exception) {
+                        startActivity(Intent(Settings.ACTION_SETTINGS))
+                    }
+                }
+                .setNegativeButton("Hủy", null)
+                .show()
+        }
     }
 
     private fun editName() {

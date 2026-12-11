@@ -18,6 +18,11 @@ Không đổi keystore và ID này, nếu không APK mới sẽ không cài đè
 - Có thể bấm **Dùng ngay** nếu không muốn chờ. Đứng ngoài trời hoặc gần cửa sổ sẽ chính xác hơn.
 - Cần cấp quyền vị trí **chính xác** (không phải "gần đúng").
 
+## Đặt làm app gọi mặc định (làm một lần)
+- Mở app, bấm **Đặt làm app gọi mặc định** -> chọn **Vị Trí Số (lưu vị trí)** -> bấm **Luôn**.
+- Từ giờ bấm vào số điện thoại hoặc nút gọi ở bất kỳ app nào sẽ vào thẳng Vị Trí Số.
+- Nút **Gọi** trong app gọi thẳng qua hệ thống (cần cấp quyền gọi điện lần đầu), không bị lặp lại vào app.
+
 ## Cách dùng
 - Bấm nút gọi (biểu tượng điện thoại xanh) hoặc bấm vào một số điện thoại ở bất kỳ app nào -> hộp chọn hiện ra
   gồm app gọi và **Vị Trí Số (lưu vị trí)**. Chọn **Chỉ một lần** để lần sau vẫn được chọn lại.
