@@ -633,17 +633,19 @@ class MainActivity : AppCompatActivity() {
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL or Gravity.END)
         )
         btnAddPhoto = Button(this)
-        btnAddPhoto.text = "📷 Chụp thêm"
+        btnAddPhoto.text = "+"
+        btnAddPhoto.textSize = 32f
         btnAddPhoto.isAllCaps = false
+        btnAddPhoto.setPadding(0, 0, 0, 0)
+        btnAddPhoto.minWidth = 0
+        btnAddPhoto.minHeight = 0
+        btnAddPhoto.contentDescription = "Chụp thêm ảnh"
         btnAddPhoto.setOnClickListener {
             val p = selected
             hidePhotoViewer()
             if (p != null) openCapturePage(p)
         }
-        val lpAdd = FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-            Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-        )
+        val lpAdd = FrameLayout.LayoutParams(dp(64), dp(64), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
         lpAdd.bottomMargin = dp(24)
         photoViewer.addView(btnAddPhoto, lpAdd)
         root.addView(
