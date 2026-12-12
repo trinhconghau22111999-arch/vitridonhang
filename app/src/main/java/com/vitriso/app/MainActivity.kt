@@ -773,7 +773,6 @@ class MainActivity : AppCompatActivity() {
         val rowMain = LinearLayout(this)
         rowMain.orientation = LinearLayout.HORIZONTAL
         btnDirections = btn("Chỉ đường", 1f) { directions() }
-        btnDirections.visibility = View.GONE
         rowMain.addView(btnDirections)
         rowMain.addView(btn("Tạo chuyến đi", 2f) { computeRoute() })
         rowMain.addView(btn("Tất cả", 1f) { showAll() })
@@ -1984,6 +1983,17 @@ class MainActivity : AppCompatActivity() {
             lastDrawn = loc
             refreshMap()
         }
+        maybeRerouteFromHere()
+    }
+
+    /** Đã đi xa điểm xuất phát của chuyến (từ 30 m): tính lại chuyến từ vị trí mới để điểm 0 và số kế tiếp đúng. */
+    private fun maybeRerouteFromHere() {
+        if (routeOrder == null) return
+        val s0 = lastStart ?: return
+        val cur = curLoc ?: return
+        if (Geo.haversine(s0.lat, s0.lng, cur.latitude, cur.longitude) >= 30.0) {
+            fastRecompute("")
+        }
     }
 
     private fun autoSelectNearby(loc: Location) {
@@ -2207,7 +2217,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun directions() {
         cancelCaptureIfOpen()
-        val p = selected ?: return
+        // Chưa chọn điểm nào thì chỉ đường tới điểm kế tiếp của chuyến (số 1)
+        val p = selected ?: routeOrder?.firstOrNull()?.also { showPlace(it, moveMap = false) }
+        if (p == null) {
+            toast("Chọn một vị trí, hoặc tạo chuyến đi trước")
+            return
+        }
         getLocation { loc ->
             if (loc == null) {
                 toast("Không lấy được vị trí hiện tại")
@@ -2811,7 +2826,6 @@ class MainActivity : AppCompatActivity() {
         rowTrack.visibility = View.GONE
         btnEdit.visibility = View.GONE
         phoneRow.visibility = View.GONE
-        btnDirections.visibility = View.GONE
         btnDeliver.visibility = View.GONE
         photoBox.visibility = View.GONE
     }
