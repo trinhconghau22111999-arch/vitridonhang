@@ -78,6 +78,13 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
 
+/** ScrollView cao vừa nội dung, tối đa maxH; nội dung dài hơn thì vuốt để xem. */
+class MaxHeightScrollView(ctx: android.content.Context, private val maxH: Int) : ScrollView(ctx) {
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(maxH, View.MeasureSpec.AT_MOST))
+    }
+}
+
 class MainActivity : AppCompatActivity() {
 
     private val orange = Color.parseColor("#FF9800")
@@ -772,11 +779,11 @@ class MainActivity : AppCompatActivity() {
         tvInfo = TextView(this)
         tvInfo.textSize = 14f
         tvInfo.setTextColor(Color.BLACK)
-        val sv = ScrollView(this)
+        val infoH = (resources.displayMetrics.heightPixels * 0.3f).toInt()
+        val sv = MaxHeightScrollView(this, infoH)
         sv.addView(tvInfo)
         // Khung danh sách chuyến đi: thấy sẵn vài dòng, vuốt lên xuống để xem hết
-        val infoH = (resources.displayMetrics.heightPixels * 0.3f).toInt()
-        leftCol.addView(sv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, infoH))
+        leftCol.addView(sv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         infoRow = LinearLayout(this)
         infoRow.orientation = LinearLayout.HORIZONTAL
         infoRow.gravity = Gravity.TOP
@@ -824,9 +831,8 @@ class MainActivity : AppCompatActivity() {
         rowMain.orientation = LinearLayout.HORIZONTAL
         btnDirections = btn("Chỉ đường", 1f) { directions() }
         rowMain.addView(btnDirections)
-        rowMain.addView(btn("Tạo chuyến đi", 1.6f) { computeRoute() })
+        rowMain.addView(btn("Tạo chuyến đi", 2f) { computeRoute() })
         rowMain.addView(btn("Tất cả", 1f) { showAll() })
-        rowMain.addView(btn("Danh bạ", 1f) { contactsLauncher.launch(Intent(this, ContactsActivity::class.java)) })
         rowMain.addView(btn("Bàn phím", 1f) { startActivity(Intent(this, DialerActivity::class.java)) })
         bottom.addView(rowMain)
 
@@ -1807,6 +1813,19 @@ class MainActivity : AppCompatActivity() {
             lp.topMargin = dp(12)
             box.addView(del, lp)
         }
+        // Dưới cùng: mở trang Danh bạ (các số + địa điểm đã lưu)
+        val contacts = Button(this)
+        contacts.text = "📒 Danh bạ"
+        contacts.isAllCaps = false
+        contacts.setOnClickListener {
+            dlg?.dismiss()
+            contactsLauncher.launch(Intent(this, ContactsActivity::class.java))
+        }
+        val clp = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        clp.topMargin = dp(12)
+        box.addView(contacts, clp)
         dlg = AlertDialog.Builder(this)
             .setTitle("Cài đặt")
             .setView(box)
@@ -2130,6 +2149,7 @@ class MainActivity : AppCompatActivity() {
         center()
         // Bảng dưới đổi chiều cao sau khi cập nhật thông tin: căn lại lần nữa
         map.postDelayed({ if (selected?.phone == p.phone) center() }, 200)
+        map.postDelayed({ if (selected?.phone == p.phone) center() }, 600)
     }
 
     /** Mỗi lần có vị trí mới: cập nhật khoảng cách và tự chọn điểm đã lưu nếu vừa vào vùng gần nó. */
