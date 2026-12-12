@@ -1,7 +1,9 @@
 package com.vitriso.app
 
 import android.content.Context
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -22,6 +24,8 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
+import androidx.core.app.ActivityCompat
 import androidx.appcompat.app.AppCompatActivity
 
 /**
@@ -42,6 +46,7 @@ class InCallActivity : AppCompatActivity() {
     private lateinit var btnMute: Btn
     private lateinit var btnHold: Btn
     private lateinit var btnSpeaker: Btn
+    private lateinit var btnRec: Btn
     private lateinit var db: Db
 
     private val handler = Handler(Looper.getMainLooper())
@@ -51,6 +56,8 @@ class InCallActivity : AppCompatActivity() {
             handler.postDelayed(this, 1000)
         }
     }
+
+    private val REQ_RECORD = 77
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -164,14 +171,14 @@ class InCallActivity : AppCompatActivity() {
         val white = Color.WHITE
         btnMute = makeBtn("mic", "Im lặng", dim, white) { toggleMute() }
         btnHold = makeBtn("pause", "Giữ", dim, white) { toggleHold() }
-        val rec = makeBtn("rec", "Bắt đầu ghi âm", dim, white, null)
+        btnRec = makeBtn("rec", "Bắt đầu ghi âm", dim, white) { toggleRecord() }
         val noise = makeBtn("person", "Chống ồn thông minh", dim, white, null)
         val add = makeBtn("plus", "Thêm cuộc gọi", dim, white, null)
         val more = makeBtn("chevron", "Thêm", dim, white, null)
 
         gridRows = LinearLayout(this)
         gridRows.orientation = LinearLayout.VERTICAL
-        gridRows.addView(rowOf(rec, btnMute, btnHold))
+        gridRows.addView(rowOf(btnRec, btnMute, btnHold))
         gridRows.addView(rowOf(noise, add, more), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             topMargin = dp(28)
         })
@@ -235,6 +242,46 @@ class InCallActivity : AppCompatActivity() {
     private fun endOrReject() {
         val c = CallHolder.current() ?: return
         if (c.state == Call.STATE_RINGING) c.reject(false, null) else c.disconnect()
+    }
+
+    private fun toast(t: String) = Toast.makeText(this, t, Toast.LENGTH_LONG).show()
+
+    private fun toggleRecord() {
+        val s = CallHolder.service as? CallService ?: return
+        if (s.isRecording()) {
+            val where = s.stopRecording()
+            toast(if (where != null) "Đã lưu ghi âm cuộc gọi: $where" else "Bản ghi âm quá ngắn, không lưu")
+            refresh()
+            return
+        }
+        val c = CallHolder.current() ?: return
+        if (c.state != Call.STATE_ACTIVE && c.state != Call.STATE_HOLDING) {
+            toast("Chỉ ghi âm được khi cuộc gọi đã kết nối")
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), REQ_RECORD)
+            return
+        }
+        if (!s.startRecording()) {
+            toast("Máy này không hỗ trợ ghi âm cuộc gọi")
+        } else if (s.recordingTwoWay()) {
+            toast("Đang ghi âm cuộc gọi")
+        } else {
+            toast("Máy không cho ghi trực tiếp cuộc gọi: đang ghi qua micro, hãy bật Loa ngoài để thu cả tiếng người kia")
+        }
+        refresh()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_RECORD) {
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                toggleRecord()
+            } else {
+                toast("Cần cấp quyền Micro để ghi âm cuộc gọi")
+            }
+        }
     }
 
     private fun toggleHold() {
@@ -323,6 +370,9 @@ class InCallActivity : AppCompatActivity() {
         setToggle(btnHold, holding, "play", "Tiếp tục", "pause", "Giữ")
         val canHold = c.state == Call.STATE_ACTIVE || holding
         btnHold.box.alpha = if (canHold) 1f else 0.35f
+        val recOn = (CallHolder.service as? CallService)?.isRecording() == true
+        setToggle(btnRec, recOn, "rec", "Đang ghi âm", "rec", "Bắt đầu ghi âm")
+        btnRec.box.alpha = if (canHold || recOn) 1f else 0.35f
     }
 }
 

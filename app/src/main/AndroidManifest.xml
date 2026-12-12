@@ -12,6 +12,9 @@
     <uses-permission android:name="android.permission.WRITE_CONTACTS" />
     <uses-permission android:name="android.permission.WRITE_CALL_LOG" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -112,6 +115,7 @@
         <service
             android:name=".CallService"
             android:exported="true"
+            android:foregroundServiceType="microphone"
             android:permission="android.permission.BIND_INCALL_SERVICE">
             <!-- true: app tự vẽ màn hình cuộc gọi (InCallActivity), giống màn hình gọi của máy -->
             <meta-data

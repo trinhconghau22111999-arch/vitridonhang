@@ -1,14 +1,17 @@
 package com.vitriso.app
 
+import android.app.Service
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.os.Build
 import android.telecom.Call
 import android.telecom.CallAudioState
 import android.telecom.InCallService
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
 
 /**
@@ -30,6 +33,7 @@ class CallService : InCallService() {
     }
 
     override fun onDestroy() {
+        stopRecording()
         CallHolder.serviceListener = null
         cancelOngoing()
         CallHolder.service = null
@@ -51,6 +55,14 @@ class CallService : InCallService() {
         call.unregisterCallback(ringCb)
         CallHolder.remove(call)
         cancelNotif()
+        if (CallHolder.calls.isEmpty() && isRecording()) {
+            val where = stopRecording()
+            Toast.makeText(
+                this,
+                if (where != null) "Đã lưu ghi âm cuộc gọi: $where" else "Bản ghi âm quá ngắn, không lưu",
+                Toast.LENGTH_LONG
+            ).show()
+        }
     }
 
     @Suppress("OVERRIDE_DEPRECATION")
@@ -103,6 +115,71 @@ class CallService : InCallService() {
     }
 
     private val db by lazy { Db(applicationContext) }
+
+    private var recorder: CallRecorder? = null
+
+    fun isRecording(): Boolean = recorder?.isRecording == true
+
+    /** true nếu đang ghi trực tiếp cả hai chiều; false nếu chỉ ghi qua micro. */
+    fun recordingTwoWay(): Boolean = recorder?.twoWay == true
+
+    /** Bắt đầu ghi âm cuộc gọi hiện tại. Trả false nếu máy không ghi được. */
+    fun startRecording(): Boolean {
+        if (isRecording()) return true
+        val num = CallHolder.current()?.details?.handle?.schemeSpecificPart ?: ""
+        goForeground()
+        val r = CallRecorder(applicationContext)
+        if (!r.start(num)) {
+            leaveForeground()
+            return false
+        }
+        recorder = r
+        return true
+    }
+
+    /** Dừng ghi âm. Trả nơi lưu file hoặc null. */
+    fun stopRecording(): String? {
+        val r = recorder ?: return null
+        recorder = null
+        val where = r.stop()
+        leaveForeground()
+        return where
+    }
+
+    // Chạy dịch vụ ở nền trước (kèm thông báo) để hệ thống không chặn micro khi bạn thoát màn hình gọi
+    private fun goForeground() {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= 26) {
+            val ch = NotificationChannel("recording", "Đang ghi âm cuộc gọi", NotificationManager.IMPORTANCE_LOW)
+            ch.setSound(null, null)
+            nm.createNotificationChannel(ch)
+        }
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        val open = PendingIntent.getActivity(this, 1, uiIntent(false), flags)
+        val n = NotificationCompat.Builder(this, "recording")
+            .setSmallIcon(R.drawable.ic_launcher)
+            .setContentTitle("Đang ghi âm cuộc gọi")
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setOngoing(true)
+            .setContentIntent(open)
+            .build()
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                startForeground(REC_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+            } else {
+                startForeground(REC_ID, n)
+            }
+        } catch (e: Exception) {
+        }
+    }
+
+    private fun leaveForeground() {
+        try {
+            stopForeground(Service.STOP_FOREGROUND_REMOVE)
+        } catch (e: Exception) {
+        }
+    }
 
     /**
      * Thanh thông báo cuộc gọi đang diễn ra: còn hiện khi bạn thoát khỏi màn hình gọi.
@@ -172,5 +249,6 @@ class CallService : InCallService() {
     companion object {
         const val NOTIF_ID = 4711
         const val ONGOING_ID = 4712
+        const val REC_ID = 4713
     }
 }

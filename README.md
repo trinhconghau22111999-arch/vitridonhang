@@ -61,3 +61,9 @@ Không đổi keystore và ID này, nếu không APK mới sẽ không cài đè
 - Khoảng cách và đường đi **cho xe máy** lấy từ máy chủ Valhalla công khai (profile motorcycle, theo đường một chiều; cần mạng). Mất mạng hoặc máy chủ lỗi thì tự dùng đường chim bay.
 - Tuyến ngắn nhất: tối ưu tuyệt đối (Held-Karp) tới 15 điểm; nhiều hơn thì dùng 2-opt + Or-opt.
 - `minSdk 24` (Android 7.0), `targetSdk 34`.
+
+## Ghi âm cuộc gọi
+- Trên màn hình cuộc gọi bấm **Bắt đầu ghi âm** (khi cuộc gọi đã kết nối); bấm lại hoặc cúp máy để dừng và lưu.
+- Lần đầu app xin quyền **Micro**.
+- Máy hỗ trợ ghi trực tiếp cuộc gọi: thu cả hai chiều. Máy không hỗ trợ: app lùi về ghi qua micro và báo cho bạn biết (bật **Loa ngoài** để thu cả tiếng người kia).
+- File lưu ở **Nhạc/CallRecords** (Android 10+), tên `GoiDien_<số>_<ngày_giờ>.m4a`.
