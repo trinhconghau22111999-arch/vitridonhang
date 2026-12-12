@@ -35,6 +35,7 @@ import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.BaseAdapter
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -737,9 +738,14 @@ class MainActivity : AppCompatActivity() {
         tvTitle.textSize = 26f
         tvTitle.setTypeface(null, android.graphics.Typeface.BOLD)
         tvTitle.maxLines = 1
-        tvTitle.ellipsize = android.text.TextUtils.TruncateAt.END
+        tvTitle.setHorizontallyScrolling(true)
         tvTitle.setTextColor(Color.parseColor("#2E7D32"))
-        nameRow.addView(tvTitle, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        // Tên dài: kéo tay qua lại (trái/phải) để xem hết tên
+        val titleScroll = HorizontalScrollView(this)
+        titleScroll.isHorizontalScrollBarEnabled = false
+        titleScroll.overScrollMode = View.OVER_SCROLL_NEVER
+        titleScroll.addView(tvTitle, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        nameRow.addView(titleScroll, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         btnEdit = btn("Sửa tên", 1f) { editName() }
         btnEdit.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(34))
         compact(btnEdit)
@@ -2201,7 +2207,9 @@ class MainActivity : AppCompatActivity() {
             }
         }
         val p = selected
-        tvTitle.text = if (p != null) "📍 ${p.name}" else ""
+        val newTitle = if (p != null) "📍 ${p.name}" else ""
+        if (tvTitle.text.toString() != newTitle) (tvTitle.parent as? View)?.scrollTo(0, 0)
+        tvTitle.text = newTitle
         tvPhone.text = if (p != null) "☎ ${p.phone}" else ""
         phoneRow.visibility = if (p != null) View.VISIBLE else View.GONE
         nameRowView.visibility = if (p != null) View.VISIBLE else View.GONE
