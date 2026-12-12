@@ -96,8 +96,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
     private lateinit var btnDeliver: Button
-    private lateinit var btnDelivered: Button
-    private lateinit var btnDeliverAll: Button
     private lateinit var tvTitle: TextView
     private lateinit var btnEdit: Button
     private lateinit var btnDirections: Button
@@ -316,7 +314,6 @@ class MainActivity : AppCompatActivity() {
         if (saveDlgPhone == null) unsavedPhone?.let { if (trackPhone == null) showUnsavedPage(it) }
         diagnoseOsm()
         resumeOfflineJob()
-        updateDeliveredButton()
         refreshMap()
         handleIntent(intent)
 
@@ -703,23 +700,6 @@ class MainActivity : AppCompatActivity() {
         btnDeliver.visibility = View.GONE
         rowTrack.addView(btnDeliver)
         bottom.addView(rowTrack)
-
-        // Danh sách đã giao hôm nay (chỉ hiện khi có điểm đã giao)
-        btnDelivered = btn("✔ Đã giao hôm nay (0)", 1f) { showDelivered() }
-        btnDelivered.layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        )
-        btnDelivered.visibility = View.GONE
-        bottom.addView(btnDelivered)
-
-        // Giao xong toàn bộ: đánh dấu tất cả đã giao và xoá luôn chuyến đi
-        btnDeliverAll = btn("✔ Đã giao tất cả", 1f) { deliverAll() }
-        btnDeliverAll.layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(34)
-        )
-        compact(btnDeliverAll)
-        btnDeliverAll.visibility = View.GONE
-        bottom.addView(btnDeliverAll)
 
         // Hàng cuối: Chỉ đường | Tạo chuyến đi | Tất cả | Bàn phím
         val rowMain = LinearLayout(this)
@@ -1429,17 +1409,9 @@ class MainActivity : AppCompatActivity() {
         handleText(phones[0])
     }
 
-    private fun deliverFeaturesOn(): Boolean =
-        getSharedPreferences("settings", MODE_PRIVATE).getBoolean("deliver_features", true)
+    /** Nút Đã giao đi theo thanh gạt "Chức năng mã đơn" trong Cài đặt. */
+    private fun deliverFeaturesOn(): Boolean = orderFeaturesOn()
 
-    /** Hiện/ẩn các nút Đã giao (Đã giao, Đã giao hôm nay, Đã giao tất cả) theo thanh gạt trong Cài đặt. */
-    private fun applyDeliverFeatures() {
-        updateDeliveredButton()
-        val p = selected
-        btnDeliver.visibility = if (deliverFeaturesOn() && p != null &&
-            (db.isMarked(p.phone, today()) || db.isDelivered(p.phone, today()))
-        ) View.VISIBLE else View.GONE
-    }
 
     private fun orderFeaturesOn(): Boolean =
         getSharedPreferences("settings", MODE_PRIVATE).getBoolean("order_features", true)
@@ -1474,22 +1446,6 @@ class MainActivity : AppCompatActivity() {
         cap.setPadding(0, 0, 0, dp(2))
         box.addView(cap)
 
-        val sw2 = android.widget.Switch(this)
-        sw2.text = "Nút Đã giao"
-        sw2.textSize = 16f
-        sw2.isChecked = deliverFeaturesOn()
-        sw2.setPadding(0, dp(14), 0, 0)
-        sw2.setOnCheckedChangeListener { _, checked ->
-            getSharedPreferences("settings", MODE_PRIVATE).edit().putBoolean("deliver_features", checked).apply()
-            applyDeliverFeatures()
-        }
-        box.addView(sw2)
-        val cap2 = TextView(this)
-        cap2.text = "Bật để hiện các nút Đã giao, Đã giao hôm nay và Đã giao tất cả ở trang chính; tắt để ẩn."
-        cap2.textSize = 11f
-        cap2.setTextColor(Color.GRAY)
-        cap2.setPadding(0, 0, 0, dp(2))
-        box.addView(cap2)
 
         // Chỉ hiện khi hôm nay đang có chuyến đi
         if (db.todayPlaces(today()).isNotEmpty()) {
@@ -1515,6 +1471,12 @@ class MainActivity : AppCompatActivity() {
     /** Hiện/ẩn hàng nút mã đơn ở trang chính theo thanh gạt trong Cài đặt. */
     private fun applyOrderFeatures() {
         rowOrder.visibility = if (orderFeaturesOn()) View.VISIBLE else View.GONE
+        if (::btnDeliver.isInitialized) {
+            val p = selected
+            btnDeliver.visibility = if (deliverFeaturesOn() && p != null &&
+                (db.isMarked(p.phone, today()) || db.isDelivered(p.phone, today()))
+            ) View.VISIBLE else View.GONE
+        }
     }
 
     private fun startTracking() {
@@ -2235,10 +2197,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshMap() {
-        if (::btnDeliverAll.isInitialized) {
-            btnDeliverAll.visibility =
-                if (deliverFeaturesOn() && db.todayPlaces(today()).isNotEmpty()) View.VISIBLE else View.GONE
-        }
         map.overlays.clear()
         map.overlays.add(rotationOverlay)
         markerPlaces.clear()
@@ -2553,7 +2511,6 @@ class MainActivity : AppCompatActivity() {
             db.unmarkDelivered(p.phone, today())
             db.markVisit(p.phone, today())
             invalidateRoute()
-            updateDeliveredButton()
             showPlace(p, moveMap = false)
             toast("Đã đưa lại vào chuyến hôm nay. Bấm Tạo chuyến đi để tính lại.")
             return
@@ -2570,7 +2527,6 @@ class MainActivity : AppCompatActivity() {
                 routeOrder = null
                 routeLegs = null
                 clearSelection()
-                updateDeliveredButton()
                 refreshMap()
                 updateInfo()
                 if (db.todayPlaces(today()).isEmpty()) {
@@ -2596,13 +2552,6 @@ class MainActivity : AppCompatActivity() {
         photoBox.visibility = View.GONE
     }
 
-    private fun updateDeliveredButton() {
-        val n = db.deliveredPlaces(today()).size
-        btnDelivered.text = "✔ Đã giao hôm nay ($n)"
-        btnDelivered.visibility = if (deliverFeaturesOn() && n > 0) View.VISIBLE else View.GONE
-        btnDeliverAll.visibility =
-            if (deliverFeaturesOn() && db.todayPlaces(today()).isNotEmpty()) View.VISIBLE else View.GONE
-    }
 
     /** Xoá chuyến đi hôm nay: bỏ hết điểm khỏi chuyến (không tính là đã giao), xoá đường và số thứ tự. */
     private fun deleteTrip() {
@@ -2624,7 +2573,6 @@ class MainActivity : AppCompatActivity() {
                 lastStops = emptyList()
                 lastStart = null
                 clearSelection()
-                updateDeliveredButton()
                 refreshMap()
                 updateInfo()
                 toast("Đã xoá chuyến đi")
@@ -2633,50 +2581,7 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    /** Đã giao tất cả: đưa mọi điểm của chuyến hôm nay vào danh sách đã giao và xoá luôn chuyến đi. */
-    private fun deliverAll() {
-        val list = db.todayPlaces(today())
-        if (list.isEmpty()) {
-            toast("Hôm nay chưa có điểm nào trong chuyến đi")
-            updateDeliveredButton()
-            return
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Đã giao tất cả?")
-            .setMessage("Đánh dấu ${list.size} điểm là đã giao và xoá chuyến đi hôm nay.")
-            .setPositiveButton("Đã giao tất cả") { _, _ ->
-                val now = System.currentTimeMillis()
-                list.forEachIndexed { i, p ->
-                    db.unmarkVisit(p.phone, today())
-                    db.markDelivered(p.phone, today(), now + i)
-                }
-                saveOrder(emptyList())
-                routePrefs().edit().remove("num_" + today()).apply()
-                routeSeq++
-                invalidateRoute()
-                lastTable = null
-                lastStops = emptyList()
-                lastStart = null
-                clearSelection()
-                updateDeliveredButton()
-                refreshMap()
-                updateInfo()
-                toast("Đã giao tất cả, chuyến đi đã được xoá")
-            }
-            .setNegativeButton("Hủy", null)
-            .show()
-    }
 
-    private fun showDelivered() {
-        cancelCaptureIfOpen()
-        val l = db.deliveredPlaces(today())
-        if (l.isEmpty()) {
-            toast("Hôm nay chưa giao điểm nào")
-            updateDeliveredButton()
-            return
-        }
-        pickPlace("Đã giao hôm nay (${l.size})", l)
-    }
 
     /**
      * Tạo chuyến đi: tính thứ tự NGẮN NHẤT đi qua tất cả điểm hôm nay, xuất phát từ vị trí hiện tại
