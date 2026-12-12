@@ -28,6 +28,15 @@ class ContinuousScanActivity : AppCompatActivity() {
     private lateinit var beep: BeepManager
     companion object {
         const val EXTRA_PHOTO_PATH = "PACK_PHOTO_PATH"
+        /** true: chỉ cần 1 lần quét hợp lệ (dùng cho Tìm bằng mã). */
+        const val EXTRA_SINGLE = "SCAN_SINGLE"
+
+        /** Chỉ nhận mã gồm chữ IN HOA, số và dấu "_" (không chữ thường, không ký tự khác). */
+        private val VALID = Regex("^[A-Z0-9_]+$")
+        fun isValidCode(code: String): Boolean = VALID.matches(code)
+    }
+
+    private var single = false
     }
 
     private var photoPath: String? = null
@@ -40,6 +49,7 @@ class ContinuousScanActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         title = intent.getStringExtra(Intents.Scan.PROMPT_MESSAGE) ?: ""
         photoPath = intent.getStringExtra(EXTRA_PHOTO_PATH)
+        single = intent.getBooleanExtra(EXTRA_SINGLE, false)
         view = DecoratedBarcodeView(this)
         setContentView(view)
 
@@ -79,6 +89,18 @@ class ContinuousScanActivity : AppCompatActivity() {
 
     private fun onCode(code: String, result: BarcodeResult) {
         if (finished || code.isEmpty()) return
+        if (!isValidCode(code)) {
+            // Mã có chữ thường / ký tự khác: bỏ qua, tiếp tục quét
+            if (first == null) view.setStatusText("Bỏ qua mã không hợp lệ (chỉ nhận chữ HOA, số, _)\n$title")
+            return
+        }
+        if (single) {
+            finished = true
+            beep.playBeepSoundAndVibrate()
+            setResult(RESULT_OK, Intent().putExtra(Intents.Scan.RESULT, code))
+            finish()
+            return
+        }
         val now = SystemClock.elapsedRealtime()
         val f = first
         when {

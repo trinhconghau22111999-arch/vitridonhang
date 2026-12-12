@@ -1415,9 +1415,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun findScanOptions(): ScanOptions = ScanOptions()
         .setPrompt("Quét mã để tìm vị trí giao")
-        .setBeepEnabled(true)
+        .setBeepEnabled(false)
         .setOrientationLocked(true)
-        .setCaptureActivity(PortraitCaptureActivity::class.java)
+        .setCaptureActivity(ContinuousScanActivity::class.java)
+        .addExtra(ContinuousScanActivity.EXTRA_SINGLE, true)
 
     private fun launchFindScan() {
         cancelCaptureIfOpen()
