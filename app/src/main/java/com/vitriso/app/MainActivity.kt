@@ -1436,7 +1436,7 @@ class MainActivity : AppCompatActivity() {
 
 
     private fun orderFeaturesOn(): Boolean =
-        getSharedPreferences("settings", MODE_PRIVATE).getBoolean("order_features", true)
+        getSharedPreferences("settings", MODE_PRIVATE).getBoolean("order_features", false)
 
     /** Cài đặt (bánh răng): cập nhật app + thanh gạt hiện/ẩn các nút mã đơn ở trang chính. */
     private fun showSettings() {
