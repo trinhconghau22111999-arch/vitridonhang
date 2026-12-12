@@ -26,6 +26,13 @@ class CallService : InCallService() {
         }
     }
 
+    // Tự bật ghi âm khi cuộc gọi kết nối, tự dừng khi cuộc gọi kết thúc
+    private val recCb = object : Call.Callback() {
+        override fun onStateChanged(call: Call, state: Int) {
+            if (state == Call.STATE_ACTIVE) autoStartRecording()
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         CallHolder.service = this
@@ -43,6 +50,8 @@ class CallService : InCallService() {
     override fun onCallAdded(call: Call) {
         super.onCallAdded(call)
         CallHolder.add(call)
+        call.registerCallback(recCb)
+        if (call.state == Call.STATE_ACTIVE) autoStartRecording()
         if (call.state == Call.STATE_RINGING) {
             call.registerCallback(ringCb)
             showIncoming(call)
@@ -53,6 +62,7 @@ class CallService : InCallService() {
     override fun onCallRemoved(call: Call) {
         super.onCallRemoved(call)
         call.unregisterCallback(ringCb)
+        call.unregisterCallback(recCb)
         CallHolder.remove(call)
         cancelNotif()
         if (CallHolder.calls.isEmpty() && isRecording()) {
@@ -120,8 +130,24 @@ class CallService : InCallService() {
 
     fun isRecording(): Boolean = recorder?.isRecording == true
 
-    /** true nếu đang ghi trực tiếp cả hai chiều; false nếu chỉ ghi qua micro. */
-    fun recordingTwoWay(): Boolean = recorder?.twoWay == true
+    private val prefs by lazy { getSharedPreferences("callrec", Context.MODE_PRIVATE) }
+
+    /** Máy đã thử ghi nhiều lần đều thất bại: coi là không hỗ trợ, ẩn nút ghi âm. */
+    fun recordUnsupported(): Boolean = prefs.getInt("fail", 0) >= 2
+
+    /** Tự ghi khi cuộc gọi kết nối, nếu máy hỗ trợ và đã có quyền Micro. */
+    fun autoStartRecording() {
+        if (isRecording() || recordUnsupported()) return
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) return
+        if (startRecording()) {
+            prefs.edit().putInt("fail", 0).apply()
+        } else {
+            prefs.edit().putInt("fail", prefs.getInt("fail", 0) + 1).apply()
+        }
+        CallHolder.changed()
+    }
 
     /** Bắt đầu ghi âm cuộc gọi hiện tại. Trả false nếu máy không ghi được. */
     fun startRecording(): Boolean {

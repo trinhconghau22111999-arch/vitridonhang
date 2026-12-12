@@ -13,8 +13,8 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Ghi âm cuộc gọi. Thử nguồn VOICE_CALL trước (ghi cả hai chiều, chỉ một số máy cho phép).
- * Máy không hỗ trợ thì lùi về micro (cần bật loa ngoài mới thu được tiếng người kia).
+ * Ghi âm cuộc gọi bằng nguồn VOICE_CALL (ghi cả hai chiều, chỉ một số máy cho phép).
+ * Máy không hỗ trợ thì start() trả false, app không ghi và ẩn nút ghi âm.
  * File lưu vào Nhạc/CallRecords (Android 10+) hoặc thư mục riêng của app (máy cũ).
  */
 class CallRecorder(private val ctx: Context) {
@@ -25,21 +25,10 @@ class CallRecorder(private val ctx: Context) {
 
     val isRecording: Boolean get() = mr != null
 
-    /** true: ghi trực tiếp cả hai chiều (VOICE_CALL); false: ghi qua micro. */
-    var twoWay = false
-        private set
-
-    /** Bắt đầu ghi. Trả false nếu máy không ghi được bằng cách nào. */
+    /** Bắt đầu ghi. Trả false nếu máy không hỗ trợ ghi âm cuộc gọi. */
     fun start(number: String): Boolean {
         if (mr != null) return true
-        val sources = intArrayOf(MediaRecorder.AudioSource.VOICE_CALL, MediaRecorder.AudioSource.MIC)
-        for (src in sources) {
-            if (tryStart(src, number)) {
-                twoWay = src == MediaRecorder.AudioSource.VOICE_CALL
-                return true
-            }
-        }
-        return false
+        return tryStart(MediaRecorder.AudioSource.VOICE_CALL, number)
     }
 
     private fun tryStart(src: Int, number: String): Boolean {

@@ -132,6 +132,7 @@ class InCallActivity : AppCompatActivity() {
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         db = Db(this)
+        askRecordPermission()
 
         val root = FrameLayout(this)
         root.background = GradientDrawable(
@@ -171,7 +172,7 @@ class InCallActivity : AppCompatActivity() {
         val white = Color.WHITE
         btnMute = makeBtn("mic", "Im lặng", dim, white) { toggleMute() }
         btnHold = makeBtn("pause", "Giữ", dim, white) { toggleHold() }
-        btnRec = makeBtn("rec", "Bắt đầu ghi âm", dim, white) { toggleRecord() }
+        btnRec = makeBtn("rec", "Đang ghi âm", dim, white, null)
         val noise = makeBtn("person", "Chống ồn thông minh", dim, white, null)
         val add = makeBtn("plus", "Thêm cuộc gọi", dim, white, null)
         val more = makeBtn("chevron", "Thêm", dim, white, null)
@@ -246,40 +247,21 @@ class InCallActivity : AppCompatActivity() {
 
     private fun toast(t: String) = Toast.makeText(this, t, Toast.LENGTH_LONG).show()
 
-    private fun toggleRecord() {
-        val s = CallHolder.service as? CallService ?: return
-        if (s.isRecording()) {
-            val where = s.stopRecording()
-            toast(if (where != null) "Đã lưu ghi âm cuộc gọi: $where" else "Bản ghi âm quá ngắn, không lưu")
-            refresh()
-            return
-        }
-        val c = CallHolder.current() ?: return
-        if (c.state != Call.STATE_ACTIVE && c.state != Call.STATE_HOLDING) {
-            toast("Chỉ ghi âm được khi cuộc gọi đã kết nối")
-            return
-        }
+    // Xin quyền Micro để tự ghi âm cuộc gọi (chỉ hỏi khi chưa cấp)
+    private fun askRecordPermission() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), REQ_RECORD)
-            return
         }
-        if (!s.startRecording()) {
-            toast("Máy này không hỗ trợ ghi âm cuộc gọi")
-        } else if (s.recordingTwoWay()) {
-            toast("Đang ghi âm cuộc gọi")
-        } else {
-            toast("Máy không cho ghi trực tiếp cuộc gọi: đang ghi qua micro, hãy bật Loa ngoài để thu cả tiếng người kia")
-        }
-        refresh()
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQ_RECORD) {
-            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                toggleRecord()
-            } else {
-                toast("Cần cấp quyền Micro để ghi âm cuộc gọi")
+        if (requestCode == REQ_RECORD && grantResults.isNotEmpty() &&
+            grantResults[0] == PackageManager.PERMISSION_GRANTED
+        ) {
+            (CallHolder.service as? CallService)?.let {
+                val c = CallHolder.current()
+                if (c != null && c.state == Call.STATE_ACTIVE) it.autoStartRecording()
             }
         }
     }
@@ -370,9 +352,11 @@ class InCallActivity : AppCompatActivity() {
         setToggle(btnHold, holding, "play", "Tiếp tục", "pause", "Giữ")
         val canHold = c.state == Call.STATE_ACTIVE || holding
         btnHold.box.alpha = if (canHold) 1f else 0.35f
+        // Ghi âm tự động: nút chỉ hiện (báo "Đang ghi âm") khi đang ghi; máy không hỗ trợ thì luôn ẩn
         val recOn = (CallHolder.service as? CallService)?.isRecording() == true
-        setToggle(btnRec, recOn, "rec", "Đang ghi âm", "rec", "Bắt đầu ghi âm")
-        btnRec.box.alpha = if (canHold || recOn) 1f else 0.35f
+        setToggle(btnRec, recOn, "rec", "Đang ghi âm", "rec", "Đang ghi âm")
+        btnRec.box.alpha = 1f
+        btnRec.box.visibility = if (recOn) View.VISIBLE else View.INVISIBLE
     }
 }
 
