@@ -2542,7 +2542,20 @@ class MainActivity : AppCompatActivity() {
     }
 
     private val notifLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { requestDialerRole() }
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { requestPhonePermsThenRole() }
+
+    private val phonePermsLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { requestDialerRole() }
+
+    /** Xin đủ quyền điện thoại trước khi mở hộp đặt mặc định: thiếu quyền thì máy có thể không coi app là app gọi. */
+    private fun requestPhonePermsThenRole() {
+        val need = listOf(
+            Manifest.permission.CALL_PHONE,
+            Manifest.permission.READ_PHONE_STATE,
+            Manifest.permission.READ_CALL_LOG
+        ).filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
+        if (need.isEmpty()) requestDialerRole() else phonePermsLauncher.launch(need.toTypedArray())
+    }
 
     private fun setAsDefault() {
         AlertDialog.Builder(this)
@@ -2559,7 +2572,7 @@ class MainActivity : AppCompatActivity() {
                 ) {
                     notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                 } else {
-                    requestDialerRole()
+                    requestPhonePermsThenRole()
                 }
             }
             .setNegativeButton("Hủy", null)
