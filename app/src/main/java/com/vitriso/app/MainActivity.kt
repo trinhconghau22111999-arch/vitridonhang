@@ -822,6 +822,9 @@ class MainActivity : AppCompatActivity() {
             hideUnsavedPage()
             if (n != null) callNumber(n)
         })
+        unsavedPage.addView(bigBtn("💬 Nhắn tin", Color.parseColor("#00838F")) {
+            unsavedPhone?.let { sendSmsTo(it) }
+        })
         val bClose = Button(this)
         bClose.text = "Đóng"
         bClose.isAllCaps = false
@@ -2271,6 +2274,18 @@ class MainActivity : AppCompatActivity() {
     }
 
     // ------------------------------------------------------------------ các nút
+
+    /** Mở app tin nhắn: số đã điền sẵn, nội dung soạn sẵn (nút Nội dung ở bàn phím) được dán vào ô soạn. */
+    private fun sendSmsTo(num: String) {
+        val body = getSharedPreferences(NoteActivity.PREFS, MODE_PRIVATE).getString(NoteActivity.KEY, "") ?: ""
+        try {
+            val i = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(num)))
+            i.putExtra("sms_body", body)
+            startActivity(i)
+        } catch (e: Exception) {
+            toast("Không mở được app tin nhắn")
+        }
+    }
 
     private fun callNumber(num: String) {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) ==
