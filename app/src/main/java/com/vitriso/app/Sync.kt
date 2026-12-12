@@ -89,10 +89,14 @@ class Sync(private val ctx: Context, private val db: Db) {
     private val subSeen = ConcurrentHashMap<String, Long>()
 
     var code: String
-        // Mặc định "xulyGHN"; người dùng đổi hoặc bấm "Tắt đồng bộ" (mã rỗng) thì theo lựa chọn đó
-        get() = if (prefs.contains("code")) prefs.getString("code", "") ?: "" else DEFAULT_CODE
+        // Mặc định "xulyGHN". Chỉ khi người dùng bấm "Tắt đồng bộ" (cờ off) mới thật sự tắt.
+        get() {
+            if (prefs.getBoolean("off", false)) return ""
+            return (prefs.getString("code", "") ?: "").ifEmpty { DEFAULT_CODE }
+        }
         set(v) {
-            prefs.edit().putString("code", v.trim()).apply()
+            val t = v.trim()
+            prefs.edit().putBoolean("off", t.isEmpty()).putString("code", t).apply()
             lastRegistry = 0
             peers.clear()
             subSeen.clear()
