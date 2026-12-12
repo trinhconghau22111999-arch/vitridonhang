@@ -2490,8 +2490,39 @@ class MainActivity : AppCompatActivity() {
     private val roleLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
             btnDefault.visibility = if (isDefaultForTel()) View.GONE else View.VISIBLE
-            toast(if (isDefaultForTel()) "Đã đặt làm app gọi mặc định" else "Chưa đặt làm mặc định")
+            if (isDefaultForTel()) {
+                toast("Đã đặt làm app gọi mặc định")
+            } else {
+                askOpenDefaultAppsSettings()
+            }
         }
+
+    /** Hộp đặt mặc định không đặt được (bị hủy, hoặc máy không hiện hộp): mời mở cài đặt để chọn tay. */
+    private fun askOpenDefaultAppsSettings() {
+        AlertDialog.Builder(this)
+            .setTitle("Chưa đặt được")
+            .setMessage(
+                "Máy chưa đặt Vị Trí Số làm app gọi mặc định. Bạn có thể đặt bằng tay: " +
+                    "mở Ứng dụng mặc định > Ứng dụng điện thoại, rồi chọn Vị Trí Số."
+            )
+            .setPositiveButton("Mở cài đặt") { _, _ -> openDefaultAppsSettings() }
+            .setNegativeButton("Để sau", null)
+            .show()
+    }
+
+    private fun openDefaultAppsSettings() {
+        for (i in listOf(
+            Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS),
+            Intent(Settings.ACTION_SETTINGS)
+        )) {
+            try {
+                startActivity(i)
+                return
+            } catch (e: Exception) {
+            }
+        }
+        toast("Không mở được cài đặt")
+    }
 
     private val notifLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { requestDialerRole() }
@@ -2535,7 +2566,7 @@ class MainActivity : AppCompatActivity() {
                 roleLauncher.launch(i)
             }
         } catch (e: Exception) {
-            toast("Không mở được hộp đặt app mặc định")
+            askOpenDefaultAppsSettings()
         }
     }
 
