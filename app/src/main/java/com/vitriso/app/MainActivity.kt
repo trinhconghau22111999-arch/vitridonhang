@@ -2383,7 +2383,13 @@ class MainActivity : AppCompatActivity() {
         m.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
         m.icon = BitmapDrawable(resources, dot(purple, n.toString()))
         m.setOnMarkerClickListener { _, _ ->
-            expandedCluster = if (expandedCluster == key) null else key
+            val opening = expandedCluster != key
+            expandedCluster = if (opening) key else null
+            if (opening) {
+                // Mở nhóm: phóng tới 100x vào đúng chỗ các điểm chụm lại để thấy từng điểm
+                map.controller.setZoom(map.maxZoomLevel)
+                map.controller.setCenter(pos)
+            }
             map.post { refreshMap() }
             true
         }
