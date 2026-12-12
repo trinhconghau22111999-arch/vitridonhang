@@ -99,6 +99,7 @@ class MainActivity : AppCompatActivity() {
     }
     private lateinit var btnDeliverNext: Button
     private lateinit var tvTitle: TextView
+    private lateinit var nameRowView: LinearLayout
     private lateinit var btnEdit: Button
     private lateinit var btnDelPlace: Button
     private lateinit var phoneRow: LinearLayout
@@ -729,6 +730,7 @@ class MainActivity : AppCompatActivity() {
         val leftCol = LinearLayout(this)
         leftCol.orientation = LinearLayout.VERTICAL
         val nameRow = LinearLayout(this)
+        nameRowView = nameRow
         nameRow.orientation = LinearLayout.HORIZONTAL
         nameRow.gravity = Gravity.CENTER_VERTICAL
         tvTitle = TextView(this)
@@ -2202,6 +2204,7 @@ class MainActivity : AppCompatActivity() {
         tvTitle.text = if (p != null) "📍 ${p.name}" else ""
         tvPhone.text = if (p != null) "☎ ${p.phone}" else ""
         phoneRow.visibility = if (p != null) View.VISIBLE else View.GONE
+        nameRowView.visibility = if (p != null) View.VISIBLE else View.GONE
         if (p != null) {
             val l = curLoc
             if (l != null) {
@@ -2211,16 +2214,11 @@ class MainActivity : AppCompatActivity() {
                 add("Chưa có vị trí hiện tại của bạn\n")
             }
             dirInfo?.let { add("$it\n") }
-        } else {
-            add(
-                "Bôi chọn một số điện thoại ở bất kỳ app nào rồi chọn \"Lưu vị trí\", " +
-                    "hoặc nhập số ở ô phía trên.\n"
-            )
         }
         val order = routeOrder
         val legs = routeLegs
         if (order != null && legs != null) {
-            add("\n🔴 Tuyến ngắn nhất hôm nay: ${fmtDist(routeTotal)}" +
+            add((if (p != null) "\n" else "") + "🔴 Tuyến ngắn nhất hôm nay: ${fmtDist(routeTotal)}" +
                 (when {
                     routeByRoad -> " (theo đường)"
                     routePartial -> " (một phần chim bay)"
