@@ -24,12 +24,13 @@ data class Place(
 /** Mã vận đơn gắn với một vị trí; ảnh cục hàng (nếu có) lưu trong thư mục photos. */
 data class Tracking(val code: String, val photo: String?, val created: Long)
 
-class Db(ctx: Context) : SQLiteOpenHelper(ctx, "vitriso.db", null, 4) {
+class Db(ctx: Context) : SQLiteOpenHelper(ctx, "vitriso.db", null, 5) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE places(phone TEXT PRIMARY KEY, name TEXT NOT NULL, " +
-                "lat REAL NOT NULL, lng REAL NOT NULL, created INTEGER NOT NULL, photo TEXT)"
+                "lat REAL NOT NULL, lng REAL NOT NULL, created INTEGER NOT NULL, photo TEXT, " +
+                "updated INTEGER NOT NULL DEFAULT 0)"
         )
         db.execSQL(
             "CREATE TABLE visits(phone TEXT NOT NULL, day TEXT NOT NULL, PRIMARY KEY(phone, day))"
@@ -39,11 +40,18 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "vitriso.db", null, 4) {
                 "code TEXT NOT NULL, photo TEXT, created INTEGER NOT NULL)"
         )
         db.execSQL("CREATE TABLE delivered(phone TEXT NOT NULL, day TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(phone, day))")
+        db.execSQL("CREATE TABLE place_deleted(phone TEXT PRIMARY KEY, at INTEGER NOT NULL)")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 4) {
             db.execSQL("CREATE TABLE delivered(phone TEXT NOT NULL, day TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(phone, day))")
+        }
+        if (oldVersion < 5) {
+            // đồng bộ giữa các app: mốc sửa cuối của từng vị trí + ghi nhớ vị trí đã xóa
+            db.execSQL("ALTER TABLE places ADD COLUMN updated INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("UPDATE places SET updated=created")
+            db.execSQL("CREATE TABLE IF NOT EXISTS place_deleted(phone TEXT PRIMARY KEY, at INTEGER NOT NULL)")
         }
         if (oldVersion < 2) {
             db.execSQL("ALTER TABLE places ADD COLUMN photo TEXT")
@@ -79,9 +87,13 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "vitriso.db", null, 4) {
         cv.put("name", p.name)
         cv.put("lat", p.lat)
         cv.put("lng", p.lng)
-        cv.put("created", System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        cv.put("created", now)
+        cv.put("updated", now)
         cv.put("photo", p.photo)
-        return writableDatabase.insertWithOnConflict("places", null, cv, SQLiteDatabase.CONFLICT_IGNORE) != -1L
+        val ok = writableDatabase.insertWithOnConflict("places", null, cv, SQLiteDatabase.CONFLICT_IGNORE) != -1L
+        if (ok) writableDatabase.delete("place_deleted", "phone=?", arrayOf(p.phone))
+        return ok
     }
 
     /**
@@ -89,6 +101,12 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "vitriso.db", null, 4) {
      * Trả về tên các file ảnh đã gắn với số này để bên ngoài xoá file.
      */
     fun deletePlace(phone: String): List<String> {
+        val files = deleteRows(phone)
+        setTombstone(phone, System.currentTimeMillis())
+        return files
+    }
+
+    private fun deleteRows(phone: String): List<String> {
         allCache = null
         val files = ArrayList<String>()
         getPlace(phone)?.let { files.addAll(it.photos) }
@@ -117,6 +135,7 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "vitriso.db", null, 4) {
         allCache = null
         val cv = ContentValues()
         cv.put("name", name)
+        cv.put("updated", System.currentTimeMillis())
         writableDatabase.update("places", cv, "phone=?", arrayOf(phone))
     }
 
@@ -173,6 +192,7 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "vitriso.db", null, 4) {
         allCache = null
         val cv = ContentValues()
         cv.put("photo", photo)
+        cv.put("updated", System.currentTimeMillis())
         writableDatabase.update("places", cv, "phone=?", arrayOf(phone))
     }
 
@@ -228,4 +248,86 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "vitriso.db", null, 4) {
     fun allPlaces(): List<Place> = allCache ?: readPlaces(
         "SELECT phone,name,lat,lng,photo FROM places ORDER BY name COLLATE NOCASE", emptyArray()
     ).also { allCache = it }
+
+    // ------------------------------------------------------------------ đồng bộ
+
+    class SyncPlace(
+        val phone: String, val name: String, val lat: Double, val lng: Double,
+        val photo: String?, val updated: Long
+    )
+
+    fun syncPlaces(): List<SyncPlace> {
+        val out = ArrayList<SyncPlace>()
+        readableDatabase.rawQuery("SELECT phone,name,lat,lng,photo,updated FROM places", null).use { c ->
+            while (c.moveToNext()) {
+                out.add(SyncPlace(c.getString(0), c.getString(1), c.getDouble(2), c.getDouble(3), c.getString(4), c.getLong(5)))
+            }
+        }
+        return out
+    }
+
+    fun syncTombstones(): Map<String, Long> {
+        val out = HashMap<String, Long>()
+        readableDatabase.rawQuery("SELECT phone,at FROM place_deleted", null).use { c ->
+            while (c.moveToNext()) out[c.getString(0)] = c.getLong(1)
+        }
+        return out
+    }
+
+    /** Dấu hiệu thay đổi dữ liệu vị trí (đổi khi thêm/sửa/xóa) để biết lúc nào cần đồng bộ. */
+    fun syncStamp(): String {
+        var a = ""
+        readableDatabase.rawQuery("SELECT COUNT(*), IFNULL(MAX(updated),0), IFNULL(SUM(updated),0) FROM places", null).use { c ->
+            if (c.moveToFirst()) a = "${c.getLong(0)}:${c.getLong(1)}:${c.getLong(2)}"
+        }
+        readableDatabase.rawQuery("SELECT COUNT(*), IFNULL(MAX(at),0) FROM place_deleted", null).use { c ->
+            if (c.moveToFirst()) a += "/${c.getLong(0)}:${c.getLong(1)}"
+        }
+        return a
+    }
+
+    private fun setTombstone(phone: String, at: Long) {
+        val cv = ContentValues()
+        cv.put("phone", phone)
+        cv.put("at", at)
+        writableDatabase.insertWithOnConflict("place_deleted", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    private fun scalar(sql: String, phone: String): Long? =
+        readableDatabase.rawQuery(sql, arrayOf(phone)).use { c -> if (c.moveToFirst()) c.getLong(0) else null }
+
+    /** Nhận một vị trí từ máy/app khác: chỉ ghi nếu mới hơn bản đang có. Trả true nếu máy có thay đổi. */
+    fun applyRemotePlace(p: SyncPlace): Boolean {
+        val tomb = scalar("SELECT at FROM place_deleted WHERE phone=?", p.phone)
+        if (tomb != null && tomb >= p.updated) return false
+        val cur = scalar("SELECT updated FROM places WHERE phone=?", p.phone)
+        if (cur != null && cur >= p.updated) return false
+        allCache = null
+        val cv = ContentValues()
+        cv.put("name", p.name)
+        cv.put("lat", p.lat)
+        cv.put("lng", p.lng)
+        cv.put("photo", p.photo)
+        cv.put("updated", p.updated)
+        if (cur == null) {
+            cv.put("phone", p.phone)
+            cv.put("created", p.updated)
+            writableDatabase.insert("places", null, cv)
+        } else {
+            writableDatabase.update("places", cv, "phone=?", arrayOf(p.phone))
+        }
+        if (tomb != null) writableDatabase.delete("place_deleted", "phone=?", arrayOf(p.phone))
+        return true
+    }
+
+    /** Nhận lệnh xóa từ máy/app khác. Trả null nếu không có gì đổi, hoặc danh sách file ảnh cần xóa. */
+    fun applyRemoteDelete(phone: String, at: Long): List<String>? {
+        val tomb = scalar("SELECT at FROM place_deleted WHERE phone=?", phone)
+        val cur = scalar("SELECT updated FROM places WHERE phone=?", phone)
+        if (cur != null && cur >= at) return null
+        if (tomb != null && tomb >= at) return null
+        val files = if (cur != null) deleteRows(phone) else emptyList()
+        setTombstone(phone, at)
+        return files
+    }
 }

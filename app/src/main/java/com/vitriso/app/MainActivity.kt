@@ -217,6 +217,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private val io = Executors.newSingleThreadExecutor()
+    private lateinit var sync: Sync
     private val markerPlaces = HashMap<Marker, Place>()
 
     // Nhiều vị trí cùng một chỗ gộp thành một cụm; bấm cụm thì tỏa ra thành vòng tròn nối dây về điểm giữa
@@ -392,6 +393,11 @@ class MainActivity : AppCompatActivity() {
         cfg.tileFileSystemThreads = 8
 
         db = Db(this)
+        sync = Sync(applicationContext, db)
+        sync.onChanged = {
+            refreshMap()
+            updateInfo()
+        }
         pruneOldRoutePrefs()
         buildUi()
         // Dựng lại hộp "Lưu vị trí" nếu app bị đóng khi đang chụp ảnh
@@ -451,12 +457,14 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         purgeOldTracking()
+        sync.start()
         map.onResume()
         if (hasPerm()) watch.start()
         btnDefault.visibility = if (isDefaultForTel()) View.GONE else View.VISIBLE
     }
 
     override fun onPause() {
+        sync.stop()
         watch.stop()
         map.onPause()
         super.onPause()
@@ -1746,6 +1754,59 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** Đồng bộ vị trí đã lưu (số, tên, tọa độ, ảnh) giữa các app dùng chung một mã. */
+    private fun showSyncDialog() {
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        box.setPadding(dp(20), dp(8), dp(20), dp(8))
+        val hint = TextView(this)
+        hint.text = "Nhập cùng một Mã đồng bộ trên các app muốn kết nối. Cùng Wi-Fi: tự đồng bộ trực tiếp. Có internet: đồng bộ qua Firebase."
+        hint.textSize = 12f
+        hint.setTextColor(Color.GRAY)
+        box.addView(hint)
+        val et = android.widget.EditText(this)
+        et.hint = "Mã đồng bộ (tối thiểu 4 ký tự)"
+        et.setSingleLine()
+        et.setText(sync.code)
+        box.addView(et)
+        val st = TextView(this)
+        st.textSize = 13f
+        st.setPadding(0, dp(10), 0, 0)
+        st.text = if (sync.enabled()) sync.statusText() else "Chưa bật đồng bộ"
+        box.addView(st)
+        val upd = object : Runnable {
+            override fun run() {
+                st.text = if (sync.enabled()) sync.statusText() else "Chưa bật đồng bộ"
+                st.postDelayed(this, 1500)
+            }
+        }
+        st.postDelayed(upd, 1500)
+        val d = AlertDialog.Builder(this)
+            .setTitle("Đồng bộ")
+            .setView(box)
+            .setPositiveButton("Lưu & đồng bộ", null)
+            .setNeutralButton("Tắt đồng bộ") { _, _ ->
+                sync.code = ""
+                sync.stop()
+                toast("Đã tắt đồng bộ")
+            }
+            .setNegativeButton("Đóng", null)
+            .create()
+        d.setOnDismissListener { st.removeCallbacks(upd) }
+        d.show()
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val c = et.text.toString().trim()
+            if (c.length < 4) {
+                toast("Mã đồng bộ cần ít nhất 4 ký tự")
+            } else {
+                sync.code = c
+                sync.restart()
+                sync.syncNow()
+                st.text = "Đang đồng bộ…"
+            }
+        }
+    }
+
     /** Cài đặt (bánh răng): cập nhật app + thanh gạt hiện/ẩn các nút mã đơn ở trang chính. */
     private fun showSettings() {
         val box = LinearLayout(this)
@@ -1789,6 +1850,13 @@ class MainActivity : AppCompatActivity() {
         imp.setPadding(0, dp(8), 0, dp(6))
         imp.setOnClickListener { dlg?.dismiss(); pickImportFile() }
         box.addView(imp)
+
+        val syncRow = TextView(this)
+        syncRow.text = "🔄 Đồng bộ giữa các app (Wi-Fi + internet)"
+        syncRow.textSize = 16f
+        syncRow.setPadding(0, dp(8), 0, dp(6))
+        syncRow.setOnClickListener { dlg?.dismiss(); showSyncDialog() }
+        box.addView(syncRow)
 
         // Nút tải bản đồ đã ẩn sau khi tải xong: muốn tải thêm khu vực khác thì bấm ở đây
         if (btnSaveMap.visibility != View.VISIBLE) {
