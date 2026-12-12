@@ -130,6 +130,11 @@
 
         <!-- Màn hình quét mã (QR / mã vạch), luôn dọc -->
         <activity
+            android:name=".ContinuousScanActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:stateNotNeeded="true" />
+        <activity
             android:name=".PortraitCaptureActivity"
             android:exported="false"
             android:screenOrientation="portrait"

@@ -1387,10 +1387,10 @@ class MainActivity : AppCompatActivity() {
     // ------------------------------------------------------------------ quét mã vận đơn
 
     private fun scanOptions(): ScanOptions = ScanOptions()
-        .setPrompt((if (trackCode == null) "Quét mã lần 1" else "Quét mã lần 2 để xác nhận") + " · ${trackName ?: ""}")
-        .setBeepEnabled(true)
+        .setPrompt(trackName ?: "")
+        .setBeepEnabled(false)
         .setOrientationLocked(true)
-        .setCaptureActivity(PortraitCaptureActivity::class.java)
+        .setCaptureActivity(ContinuousScanActivity::class.java)
 
     private fun launchScan() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
@@ -1515,30 +1515,15 @@ class MainActivity : AppCompatActivity() {
         launchScan()
     }
 
+    /** Màn quét đã tự quét đủ 2 lần cùng một mã: lưu luôn, không chụp ảnh, không hỏi lại. */
     private fun onScanned(code: String) {
         val phone = trackPhone ?: return
-        val first = trackCode
-        if (first == null) {
-            if (db.hasTracking(phone, code)) {
-                toast("Mã $code đã lưu cho vị trí này")
-                resetTrack(keepPhoto = false)
-                return
-            }
-            trackCode = code
-            // Quét xong lần 1 thì tự mở quét lần 2 ngay, không hỏi lại
-            window.decorView.post { launchScan() }
-        } else if (code == first) {
-            // Đủ 2 lần quét trùng khớp: tắt quét, chụp ảnh cục hàng rồi lưu mã
-            takePackPhoto(phone)
-        } else {
-            AlertDialog.Builder(this)
-                .setTitle("Hai lần quét khác nhau")
-                .setMessage("Lần 1: $first\nLần 2: $code\n\nKiểm tra lại cục hàng rồi quét lại lần 2.")
-                .setCancelable(false)
-                .setPositiveButton("Quét lại lần 2") { _, _ -> launchScan() }
-                .setNegativeButton("Hủy") { _, _ -> resetTrack(keepPhoto = false) }
-                .show()
+        if (db.hasTracking(phone, code)) {
+            toast("Mã $code đã lưu cho vị trí này")
+            resetTrack(keepPhoto = false)
+            return
         }
+        saveTracking(phone, code)
     }
 
     /** Sau khi xác nhận đúng mã (quét đủ 2 lần) thì chụp ảnh cục hàng, rồi lưu mã. */
