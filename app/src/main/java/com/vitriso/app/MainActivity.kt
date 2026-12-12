@@ -2842,7 +2842,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         pickPlace(
-            "Đã check hôm nay (${l.size})", l, savedNumbers(),
+            "Tất cả (${l.size})", l, savedNumbers(),
             done.map { it.phone }.toSet()
         ) { showAll() }
     }
