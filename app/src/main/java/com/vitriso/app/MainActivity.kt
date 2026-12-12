@@ -28,7 +28,10 @@ import android.telecom.TelecomManager
 import android.os.SystemClock
 import android.text.InputType
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
@@ -37,6 +40,7 @@ import android.widget.FrameLayout
 import android.widget.BaseAdapter
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ListView
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -54,6 +58,7 @@ import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.location.LocationManagerCompat
+import kotlin.math.abs
 import kotlin.math.max
 import org.osmdroid.config.Configuration
 import org.osmdroid.events.MapListener
@@ -2412,13 +2417,19 @@ class MainActivity : AppCompatActivity() {
             toast("Chưa lưu vị trí nào")
             return
         }
-        pickPlace("Tất cả vị trí đã lưu (${l.size})", l, savedNumbers())
+        pickPlace("Tất cả vị trí đã lưu (${l.size})", l, savedNumbers()) { showAll() }
     }
 
     private class RowHolder(val tv: TextView, val box: FrameLayout, val iv: ImageView, val cam: TextView) {
         var place: Place? = null
         var wantPath: String? = null
+        var holdRun: Runnable? = null
     }
+
+    /** Giữ đủ lâu trên một dòng để xoá vị trí. */
+    private val HOLD_MS = 2000L
+    /** Số phone vừa được giữ đủ lâu: lần nhả tay đó không được tính là bấm để mở. */
+    private var holdFired: String? = null
 
     private val thumbCache = android.util.LruCache<String, Bitmap>(80)
     private val thumbExec = Executors.newSingleThreadExecutor()
@@ -2427,8 +2438,14 @@ class MainActivity : AppCompatActivity() {
      * Danh sách vị trí: mỗi dòng có ô ảnh bên phải (ảnh đầu tiên, hoặc 📷 nếu chưa có ảnh).
      * [nums]: số thứ tự trong chuyến đi hôm nay (theo số điện thoại), hiện đầu dòng nếu có.
      */
-    private fun pickPlace(title: String, list: List<Place>, nums: Map<String, Int> = emptyMap()) {
+    private fun pickPlace(
+        title: String,
+        list: List<Place>,
+        nums: Map<String, Int> = emptyMap(),
+        onDeleted: (() -> Unit)? = null
+    ) {
         lateinit var dlg: AlertDialog
+        val slop = ViewConfiguration.get(this).scaledTouchSlop
         val adapter = object : BaseAdapter() {
             override fun getCount(): Int = list.size
             override fun getItem(position: Int): Any = list[position]
@@ -2460,11 +2477,50 @@ class MainActivity : AppCompatActivity() {
                     h = RowHolder(tv, box, iv, cam)
                     box.setOnClickListener {
                         val pl = h.place ?: return@setOnClickListener
+                        if (holdFired == pl.phone) { holdFired = null; return@setOnClickListener }
                         dlg.dismiss()
                         showPlace(pl)
                         if (photoFiles(pl).isEmpty()) openCapturePage(pl) else openViewer(pl)
                     }
                     r.tag = h
+                    // Giữ 2 giây trên dòng (hoặc ô ảnh) để xoá vị trí
+                    var downX = 0f
+                    var downY = 0f
+                    val holdTouch = View.OnTouchListener { v, ev ->
+                        when (ev.actionMasked) {
+                            MotionEvent.ACTION_DOWN -> {
+                                holdFired = null
+                                downX = ev.rawX
+                                downY = ev.rawY
+                                h.holdRun?.let { v.removeCallbacks(it) }
+                                val run = Runnable {
+                                    h.holdRun = null
+                                    val pl = h.place ?: return@Runnable
+                                    holdFired = pl.phone
+                                    v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                                    confirmDeletePlace(pl) {
+                                        dlg.dismiss()
+                                        onDeleted?.invoke()
+                                    }
+                                }
+                                h.holdRun = run
+                                v.postDelayed(run, HOLD_MS)
+                            }
+                            MotionEvent.ACTION_MOVE -> {
+                                if (abs(ev.rawX - downX) > slop || abs(ev.rawY - downY) > slop) {
+                                    h.holdRun?.let { v.removeCallbacks(it) }
+                                    h.holdRun = null
+                                }
+                            }
+                            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                                h.holdRun?.let { v.removeCallbacks(it) }
+                                h.holdRun = null
+                            }
+                        }
+                        false
+                    }
+                    r.setOnTouchListener(holdTouch)
+                    box.setOnTouchListener(holdTouch)
                     row = r
                 } else {
                     row = convertView
@@ -2499,11 +2555,56 @@ class MainActivity : AppCompatActivity() {
                 return row
             }
         }
+        val lv = ListView(this)
+        lv.adapter = adapter
+        lv.setOnItemClickListener { _, _, which, _ ->
+            val pl = list[which]
+            if (holdFired == pl.phone) { holdFired = null; return@setOnItemClickListener }
+            dlg.dismiss()
+            showPlace(pl)
+        }
         dlg = AlertDialog.Builder(this)
             .setTitle(title)
-            .setAdapter(adapter) { _, which -> showPlace(list[which]) }
+            .setView(lv)
             .setNegativeButton("Đóng", null)
             .show()
+    }
+
+    private fun confirmDeletePlace(p: Place, after: () -> Unit) {
+        AlertDialog.Builder(this)
+            .setTitle("Xoá vị trí?")
+            .setMessage("${p.name} – ${p.phone}\n\nẢnh và mã vận đơn của vị trí này cũng sẽ bị xoá. Không khôi phục được.")
+            .setPositiveButton("Xoá") { _, _ ->
+                deletePlace(p)
+                after()
+            }
+            .setNegativeButton("Hủy", null)
+            .show()
+    }
+
+    /** Xoá hẳn một vị trí khỏi máy, bỏ khỏi chuyến đi hôm nay và xoá ảnh của vị trí. */
+    private fun deletePlace(p: Place) {
+        val dir = File(filesDir, "photos")
+        db.deletePlace(p.phone).forEach { name ->
+            val f = File(dir, name)
+            thumbCache.remove(f.path)
+            f.delete()
+        }
+        // Bỏ khỏi thứ tự và số thứ tự của chuyến hôm nay (các số còn lại giữ nguyên)
+        saveOrder(savedPhones().filter { it != p.phone })
+        val nums = savedNumbers().filterKeys { it != p.phone }
+        routePrefs().edit()
+            .putString("num_" + today(), nums.entries.joinToString("\n") { "${it.key}=${it.value}" })
+            .apply()
+        if (selected?.phone == p.phone) clearSelection()
+        routeSeq++
+        invalidateRoute()
+        lastTable = null
+        lastStops = emptyList()
+        lastStart = null
+        refreshMap()
+        updateInfo()
+        toast("Đã xoá ${p.name}")
     }
 
     // ------------------------------------------------------------------ tạo chuyến đi

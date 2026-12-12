@@ -84,6 +84,35 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "vitriso.db", null, 4) {
         return writableDatabase.insertWithOnConflict("places", null, cv, SQLiteDatabase.CONFLICT_IGNORE) != -1L
     }
 
+    /**
+     * Xoá hẳn một vị trí (kèm lần ghé, đã giao, mã vận đơn).
+     * Trả về tên các file ảnh đã gắn với số này để bên ngoài xoá file.
+     */
+    fun deletePlace(phone: String): List<String> {
+        allCache = null
+        val files = ArrayList<String>()
+        getPlace(phone)?.let { files.addAll(it.photos) }
+        readableDatabase.rawQuery(
+            "SELECT photo FROM tracking WHERE phone=? AND photo IS NOT NULL", arrayOf(phone)
+        ).use { c ->
+            while (c.moveToNext()) {
+                c.getString(0).split(",").filter { it.isNotBlank() }.forEach { files.add(it) }
+            }
+        }
+        val d = writableDatabase
+        d.beginTransaction()
+        try {
+            d.delete("places", "phone=?", arrayOf(phone))
+            d.delete("visits", "phone=?", arrayOf(phone))
+            d.delete("delivered", "phone=?", arrayOf(phone))
+            d.delete("tracking", "phone=?", arrayOf(phone))
+            d.setTransactionSuccessful()
+        } finally {
+            d.endTransaction()
+        }
+        return files
+    }
+
     fun updateName(phone: String, name: String) {
         allCache = null
         val cv = ContentValues()
