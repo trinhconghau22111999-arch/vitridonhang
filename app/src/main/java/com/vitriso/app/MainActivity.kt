@@ -119,6 +119,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var rowOrder: LinearLayout
     private lateinit var infoRow: LinearLayout
     private lateinit var btnZoom: Button
+    private lateinit var btnFullMap: Button
+    /** Bản đồ đang full màn hình (ẩn thanh tìm số và bảng thông tin). */
+    private var fullMap = false
     private lateinit var topPanel: View
     private lateinit var ivPhoto: ImageView
     private lateinit var tvNoPhoto: TextView
@@ -169,10 +172,20 @@ class MainActivity : AppCompatActivity() {
     private lateinit var bottomPanel: View
     private lateinit var mapParams: FrameLayout.LayoutParams
 
+    /** Bản đồ full màn hình: ẩn thanh tìm số và bảng thông tin; bấm lần nữa để trở lại như cũ. */
+    private fun toggleFullMap() {
+        fullMap = !fullMap
+        val vis = if (fullMap) View.GONE else View.VISIBLE
+        topPanel.visibility = vis
+        bottomPanel.visibility = vis
+        btnFullMap.text = if (fullMap) "Thu nhỏ" else "⛶ Toàn màn hình"
+        fitMapAbovePanel()
+    }
+
     /** Bản đồ chiếm phần trên, dừng đúng ở mép trên bảng thông tin. */
     private fun fitMapAbovePanel() {
         if (!::mapParams.isInitialized || !::bottomPanel.isInitialized) return
-        val h = bottomPanel.height
+        val h = if (fullMap || bottomPanel.visibility == View.GONE) 0 else bottomPanel.height
         if (mapParams.bottomMargin != h) {
             mapParams.bottomMargin = h
             map.layoutParams = mapParams
@@ -810,6 +823,23 @@ class MainActivity : AppCompatActivity() {
             )
         )
         bottom.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> fitMapAbovePanel() }
+
+        // Nút phóng bản đồ full màn hình (góc trái trên); bấm lần nữa để trở lại
+        btnFullMap = Button(this)
+        btnFullMap.text = "⛶ Toàn màn hình"
+        btnFullMap.textSize = 13f
+        btnFullMap.isAllCaps = false
+        btnFullMap.setOnClickListener { toggleFullMap() }
+        root.addView(
+            btnFullMap,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.START
+            ).also {
+                it.topMargin = dp(90)
+                it.leftMargin = dp(10)
+            }
+        )
 
         // Ô hiện độ phóng (vd 2,5x). Bấm vào để nhập hoặc chọn mức phóng cố định.
         btnZoom = Button(this)
