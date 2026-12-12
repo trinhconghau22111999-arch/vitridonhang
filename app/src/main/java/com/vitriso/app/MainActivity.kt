@@ -1992,11 +1992,10 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-        // Số thứ tự đã đánh thì giữ nguyên: đi theo đúng số, không tính lại thứ tự
-        val numsNow = savedNumbers()
-        val seq = (0 until m).sortedBy { numsNow[stops[keep[it]].phone] ?: Int.MAX_VALUE }
+        // Tính lại thứ tự ngắn nhất từ vị trí hiện tại; số thứ tự đánh lại 1, 2, 3... (điểm gần nhất là 1)
+        val seq: List<Int> = Tsp.solve(nd).toList()
         val ordered = seq.map { stops[keep[it]] }
-        assignNumbers(ordered.map { it.phone })
+        setNumbers(ordered.map { it.phone })
         saveOrder(ordered.map { it.phone })
         val legs = ArrayList<Double>()
         var prev = 0
@@ -2704,10 +2703,7 @@ class MainActivity : AppCompatActivity() {
         routePrefs().edit().putString("order_" + today(), phones.joinToString("\n")).apply()
     }
 
-    /**
-     * Số thứ tự của từng điểm trong ngày: đã đánh là giữ vĩnh viễn trong ngày, không đổi
-     * (giao xong điểm khác, tạo lại chuyến, thêm điểm mới... đều không làm đổi số đã có).
-     */
+    /** Số thứ tự của từng điểm trong chuyến hôm nay (1 = điểm đi tiếp theo gần nhất). */
     private fun savedNumbers(): Map<String, Int> {
         val out = LinkedHashMap<String, Int>()
         routePrefs().getString("num_" + today(), "")!!.split("\n").forEach { line ->
@@ -2717,13 +2713,10 @@ class MainActivity : AppCompatActivity() {
         return out
     }
 
-    /** Điểm nào chưa có số thì được số tiếp theo (theo thứ tự đưa vào); số đã có thì giữ nguyên. */
-    private fun assignNumbers(phonesInOrder: List<String>) {
-        val cur = LinkedHashMap(savedNumbers())
-        var next = (cur.values.maxOrNull() ?: 0) + 1
-        for (ph in phonesInOrder) if (!cur.containsKey(ph)) cur[ph] = next++
+    /** Đánh lại số thứ tự 1, 2, 3... theo đúng thứ tự đi của chuyến hôm nay. */
+    private fun setNumbers(phonesInOrder: List<String>) {
         routePrefs().edit()
-            .putString("num_" + today(), cur.entries.joinToString("\n") { "${it.key}=${it.value}" })
+            .putString("num_" + today(), phonesInOrder.withIndex().joinToString("\n") { "${it.value}=${it.index + 1}" })
             .apply()
     }
 
@@ -2841,20 +2834,10 @@ class MainActivity : AppCompatActivity() {
                     DoubleArray(nodes.size) { j -> Geo.haversine(nodes[i], nodes[j]) }
                 }
 
-                // Điểm đã có số hôm nay giữ nguyên số; điểm mới được xếp tiếp sau (ngắn nhất) và đánh số tiếp
-                val nums = savedNumbers()
-                val fixed = pts.filter { nums.containsKey(it.phone) }.sortedBy { nums[it.phone] }
-                val fresh = pts.filter { !nums.containsKey(it.phone) }
-                var freshOrdered: List<Place> = emptyList()
-                if (fresh.isNotEmpty()) {
-                    val anchor = if (fixed.isEmpty()) 0 else pts.indexOf(fixed.last()) + 1
-                    val idxs = listOf(anchor) + fresh.map { pts.indexOf(it) + 1 }
-                    val sub = Array(idxs.size) { i -> DoubleArray(idxs.size) { j -> d[idxs[i]][idxs[j]] } }
-                    freshOrdered = Tsp.solve(sub).toList().map { fresh[it] }
-                }
-                val ordered = fixed + freshOrdered
-                val seq: List<Int> = ordered.map { pts.indexOf(it) }
-                assignNumbers(ordered.map { it.phone })
+                // Tính lại toàn bộ thứ tự ngắn nhất từ vị trí hiện tại; số thứ tự đánh lại 1, 2, 3...
+                val seq: List<Int> = Tsp.solve(d).toList()
+                val ordered = seq.map { pts[it] }
+                setNumbers(ordered.map { it.phone })
                 saveOrder(ordered.map { it.phone })
 
                 val legs = ArrayList<Double>()
