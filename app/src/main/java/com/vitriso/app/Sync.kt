@@ -45,6 +45,7 @@ class Sync(private val ctx: Context, private val db: Db) {
         private const val PROJECT = "chiasevitrigiaohang"
         private const val API_KEY = "AIzaSyCjgriqpySXgOljuCkXIlYExoyHJekgi7I"
         private const val BASE = "https://firestore.googleapis.com/v1/projects/$PROJECT/databases/(default)/documents"
+        const val DEFAULT_CODE = "xulyGHN"
         private const val UDP_PORT = 45873
         private const val TCP_PORT = 45874
         private const val PROTO = "VITRISYNC2"
@@ -88,7 +89,8 @@ class Sync(private val ctx: Context, private val db: Db) {
     private val subSeen = ConcurrentHashMap<String, Long>()
 
     var code: String
-        get() = prefs.getString("code", "") ?: ""
+        // Mặc định "xulyGHN"; người dùng đổi hoặc bấm "Tắt đồng bộ" (mã rỗng) thì theo lựa chọn đó
+        get() = if (prefs.contains("code")) prefs.getString("code", "") ?: "" else DEFAULT_CODE
         set(v) {
             prefs.edit().putString("code", v.trim()).apply()
             lastRegistry = 0
