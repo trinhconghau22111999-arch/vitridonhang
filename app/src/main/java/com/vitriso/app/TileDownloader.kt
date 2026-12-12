@@ -8,6 +8,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.floor
@@ -90,7 +91,7 @@ object TileDownloader {
         val list = tiles(lat, lon, rKm, zMin, zMax)
         total = list.size
         val next = AtomicInteger(0)
-        @Volatile var delay = BASE_DELAY_MS
+        val delay = AtomicLong(BASE_DELAY_MS)
 
         // Một kết nối: lấy ô kế tiếp trong danh sách, tải, nghỉ, lặp lại
         fun worker(w: SqlTileWriter) {
@@ -118,14 +119,14 @@ object TileDownloader {
                                 doneCount.incrementAndGet()
                                 status = "Đang tải"
                                 attempt = 0
-                                pause(delay)
+                                pause(delay.get())
                                 break
                             } else if (code == 404) {
                                 doneCount.incrementAndGet(); break
                             } else {
                                 val ra = (c.getHeaderField("Retry-After")?.toLongOrNull() ?: 0L) * 1000
                                 wait = max(ra, min(30000L * (1L shl min(attempt, 5)), MAX_BACKOFF_MS))
-                                delay = min(delay + 500, MAX_DELAY_MS) // bị chặn thì chậm lại
+                                delay.set(min(delay.get() + 500, MAX_DELAY_MS)) // bị chặn thì chậm lại
                                 status = "OSM báo HTTP $code, chờ ${wait / 1000}s rồi tải tiếp"
                             }
                         } finally {
