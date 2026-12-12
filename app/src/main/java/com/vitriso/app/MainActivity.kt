@@ -183,16 +183,17 @@ class MainActivity : AppCompatActivity() {
         placeFullMapButton()
     }
 
-    /** Đặt nút Toàn màn hình sát góc trái dưới của phần bản đồ nhìn thấy. */
+    /** Đặt nút Toàn màn hình sát góc phải dưới của phần bản đồ nhìn thấy. */
     private fun placeFullMapButton() {
         if (!::btnFullMap.isInitialized || !::bottomPanel.isInitialized) return
         val lp = btnFullMap.layoutParams as? FrameLayout.LayoutParams ?: return
         val bottom = if (fullMap || bottomPanel.visibility != View.VISIBLE) 0 else bottomPanel.height
-        if (lp.bottomMargin != bottom || lp.leftMargin != 0 || lp.topMargin != 0) {
+        if (lp.bottomMargin != bottom || lp.rightMargin != 0 || lp.leftMargin != 0 || lp.topMargin != 0) {
             lp.bottomMargin = bottom
+            lp.rightMargin = 0
             lp.leftMargin = 0
             lp.topMargin = 0
-            lp.gravity = Gravity.BOTTOM or Gravity.START
+            lp.gravity = Gravity.BOTTOM or Gravity.END
             btnFullMap.layoutParams = lp
         }
     }
@@ -839,7 +840,7 @@ class MainActivity : AppCompatActivity() {
         )
         bottom.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> fitMapAbovePanel() }
 
-        // Nút phóng bản đồ full màn hình (góc trái dưới); bấm lần nữa để trở lại
+        // Nút phóng bản đồ full màn hình (góc phải dưới); bấm lần nữa để trở lại
         btnFullMap = Button(this)
         btnFullMap.text = "⛶ Toàn màn hình"
         btnFullMap.textSize = 13f
@@ -849,13 +850,13 @@ class MainActivity : AppCompatActivity() {
             btnFullMap,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM or Gravity.START
+                Gravity.BOTTOM or Gravity.END
             ).also {
                 it.bottomMargin = 0
-                it.leftMargin = 0
+                it.rightMargin = 0
             }
         )
-        // Nút nằm sát góc trái dưới của bản đồ (ngay trên bảng thông tin; khi ẩn bảng thì sát mép dưới)
+        // Nút nằm sát góc phải dưới của bản đồ (ngay trên bảng thông tin; khi ẩn bảng thì sát mép dưới)
         bottom.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> placeFullMapButton() }
         btnFullMap.post { placeFullMapButton() }
 
