@@ -288,8 +288,8 @@ class MainActivity : AppCompatActivity() {
             saveDlgName = savedInstanceState.getString("saveDlgName") ?: ""
         }
         val cfg = Configuration.getInstance()
-        cfg.userAgentValue = "ViTriSo/1.0 ($packageName; Android ${Build.VERSION.RELEASE})"
-        val base = File(filesDir, "osmdroid") // filesDir: hệ thống không tự xóa như cacheDir
+        cfg.userAgentValue = packageName // giống bản #42 (chạy bản đồ bình thường)
+        val base = File(cacheDir, "osmdroid") // giống bản #42: dùng lại ô ảnh đã lưu của nguồn Mapnik
         cfg.osmdroidBasePath = base
         cfg.osmdroidTileCache = File(base, "tiles")
         // Cache ảnh bản đồ lớn; máy chủ OSM chỉ cho tối đa 2 kết nối tải ô song song,
@@ -412,8 +412,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** Chỉ dùng 1 nguồn: bản đồ OSM chuẩn. */
-    private val osmSource: OnlineTileSourceBase =
-        TplSource("OSM", 19, arrayOf("https://tile.openstreetmap.org/{z}/{x}/{y}.png"))
+    private val osmSource: OnlineTileSourceBase = TileSourceFactory.MAPNIK as OnlineTileSourceBase
 
     private val zMinOff = 12
     private val zMaxOff = 16
