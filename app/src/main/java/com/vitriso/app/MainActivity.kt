@@ -97,6 +97,7 @@ class MainActivity : AppCompatActivity() {
     }
     private lateinit var btnDeliver: Button
     private lateinit var btnDelivered: Button
+    private lateinit var btnDeliverAll: Button
     private lateinit var tvTitle: TextView
     private lateinit var btnEdit: Button
     private lateinit var btnDirections: Button
@@ -702,6 +703,14 @@ class MainActivity : AppCompatActivity() {
         )
         btnDelivered.visibility = View.GONE
         bottom.addView(btnDelivered)
+
+        // Giao xong toàn bộ: đánh dấu tất cả đã giao và xoá luôn chuyến đi
+        btnDeliverAll = btn("✔ Đã giao tất cả", 1f) { deliverAll() }
+        btnDeliverAll.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        btnDeliverAll.visibility = View.GONE
+        bottom.addView(btnDeliverAll)
 
         // Hàng cuối: Chỉ đường | Tạo chuyến đi | Tất cả | Bàn phím
         val rowMain = LinearLayout(this)
@@ -2174,6 +2183,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshMap() {
+        if (::btnDeliverAll.isInitialized) {
+            btnDeliverAll.visibility = if (db.todayPlaces(today()).isNotEmpty()) View.VISIBLE else View.GONE
+        }
         map.overlays.clear()
         map.overlays.add(rotationOverlay)
         markerPlaces.clear()
@@ -2535,6 +2547,41 @@ class MainActivity : AppCompatActivity() {
         val n = db.deliveredPlaces(today()).size
         btnDelivered.text = "✔ Đã giao hôm nay ($n)"
         btnDelivered.visibility = if (n > 0) View.VISIBLE else View.GONE
+        btnDeliverAll.visibility = if (db.todayPlaces(today()).isNotEmpty()) View.VISIBLE else View.GONE
+    }
+
+    /** Đã giao tất cả: đưa mọi điểm của chuyến hôm nay vào danh sách đã giao và xoá luôn chuyến đi. */
+    private fun deliverAll() {
+        val list = db.todayPlaces(today())
+        if (list.isEmpty()) {
+            toast("Hôm nay chưa có điểm nào trong chuyến đi")
+            updateDeliveredButton()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Đã giao tất cả?")
+            .setMessage("Đánh dấu ${list.size} điểm là đã giao và xoá chuyến đi hôm nay.")
+            .setPositiveButton("Đã giao tất cả") { _, _ ->
+                val now = System.currentTimeMillis()
+                list.forEachIndexed { i, p ->
+                    db.unmarkVisit(p.phone, today())
+                    db.markDelivered(p.phone, today(), now + i)
+                }
+                saveOrder(emptyList())
+                routePrefs().edit().remove("num_" + today()).apply()
+                routeSeq++
+                invalidateRoute()
+                lastTable = null
+                lastStops = emptyList()
+                lastStart = null
+                clearSelection()
+                updateDeliveredButton()
+                refreshMap()
+                updateInfo()
+                toast("Đã giao tất cả, chuyến đi đã được xoá")
+            }
+            .setNegativeButton("Hủy", null)
+            .show()
     }
 
     private fun showDelivered() {

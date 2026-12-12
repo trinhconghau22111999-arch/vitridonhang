@@ -128,16 +128,6 @@ class DialerActivity : AppCompatActivity() {
         back.setOnClickListener { finish() }
         root.addView(back)
 
-        val hist = Button(this)
-        hist.text = "Lịch sử cuộc gọi"
-        hist.isAllCaps = false
-        hist.setOnClickListener {
-            // Đang nhập số thì mở trang chi tiết của số đó; chưa nhập thì mở danh sách tất cả
-            val i = Intent(this, CallHistoryActivity::class.java)
-            Phone.normalize(sb.toString())?.let { i.putExtra(CallHistoryActivity.EXTRA_NUMBER, it) }
-            startActivity(i)
-        }
-        root.addView(hist)
 
         // Nhắn tin (dán nội dung soạn sẵn vào app tin nhắn) | Nội dung (trang soạn sẵn)
         val msgRow = LinearLayout(this)
@@ -153,6 +143,19 @@ class DialerActivity : AppCompatActivity() {
         note.setOnClickListener { startActivity(Intent(this, NoteActivity::class.java)) }
         msgRow.addView(note, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         root.addView(msgRow)
+
+        // Đẩy nút Lịch sử cuộc gọi xuống dưới cùng màn hình
+        root.addView(View(this), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        val hist = Button(this)
+        hist.text = "Lịch sử cuộc gọi"
+        hist.isAllCaps = false
+        hist.setOnClickListener {
+            // Đang nhập số thì mở trang chi tiết của số đó; chưa nhập thì mở danh sách tất cả
+            val i = Intent(this, CallHistoryActivity::class.java)
+            Phone.normalize(sb.toString())?.let { i.putExtra(CallHistoryActivity.EXTRA_NUMBER, it) }
+            startActivity(i)
+        }
+        root.addView(hist)
 
         setContentView(root)
         loadSimButtons()
