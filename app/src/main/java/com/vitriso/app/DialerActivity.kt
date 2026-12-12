@@ -134,6 +134,21 @@ class DialerActivity : AppCompatActivity() {
         hist.setOnClickListener { startActivity(Intent(this, CallHistoryActivity::class.java)) }
         root.addView(hist)
 
+        // Nhắn tin (dán nội dung soạn sẵn vào app tin nhắn) | Nội dung (trang soạn sẵn)
+        val msgRow = LinearLayout(this)
+        msgRow.orientation = LinearLayout.HORIZONTAL
+        val sms = Button(this)
+        sms.text = "💬 Nhắn tin"
+        sms.isAllCaps = false
+        sms.setOnClickListener { sendSms() }
+        msgRow.addView(sms, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val note = Button(this)
+        note.text = "📝 Nội dung"
+        note.isAllCaps = false
+        note.setOnClickListener { startActivity(Intent(this, NoteActivity::class.java)) }
+        msgRow.addView(note, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        root.addView(msgRow)
+
         setContentView(root)
         loadSimButtons()
 
@@ -224,6 +239,26 @@ class DialerActivity : AppCompatActivity() {
             startActivity(i)
         } catch (e: Exception) {
             Toast.makeText(this, "Không gọi được", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** Mở app tin nhắn: số đang nhập đã điền sẵn, nội dung soạn sẵn được dán vào ô soạn. */
+    private fun sendSms() {
+        val n = sb.toString()
+        if (n.isEmpty()) {
+            Toast.makeText(this, "Nhập số trước khi nhắn tin", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val body = getSharedPreferences(NoteActivity.PREFS, MODE_PRIVATE).getString(NoteActivity.KEY, "") ?: ""
+        if (body.isBlank()) {
+            Toast.makeText(this, "Chưa có nội dung soạn sẵn, bấm nút Nội dung để soạn", Toast.LENGTH_LONG).show()
+        }
+        try {
+            val i = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(n)))
+            i.putExtra("sms_body", body)
+            startActivity(i)
+        } catch (e: Exception) {
+            Toast.makeText(this, "Không mở được app tin nhắn", Toast.LENGTH_LONG).show()
         }
     }
 

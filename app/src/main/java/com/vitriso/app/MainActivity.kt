@@ -669,8 +669,6 @@ class MainActivity : AppCompatActivity() {
         rowPlace.orientation = LinearLayout.HORIZONTAL
         rowPlace.visibility = View.GONE
         rowPlace.addView(btn("Gọi", 1f) { callSelected() })
-        rowPlace.addView(btn("💬 Nhắn tin", 1f) { smsSelected() })
-        rowPlace.addView(btn("📝 Nội dung", 1f) { startActivity(Intent(this, NoteActivity::class.java)) })
         bottom.addView(rowPlace)
 
         // Hàng mã đơn (hiện/ẩn bằng thanh gạt trong Cài đặt): Quét mã | Mã (n) | Tìm bằng mã
@@ -1971,20 +1969,6 @@ class MainActivity : AppCompatActivity() {
         val i = Intent(this, DialerActivity::class.java)
         i.data = Uri.fromParts("tel", p.phone, null)
         startActivity(i)
-    }
-
-    /** Bấm Nhắn tin: mở app tin nhắn, số đã điền sẵn và dán nội dung soạn sẵn. */
-    private fun smsSelected() {
-        val p = selected ?: return
-        val body = getSharedPreferences("settings", MODE_PRIVATE).getString("sms_template", "") ?: ""
-        if (body.isBlank()) toast("Chưa có nội dung soạn sẵn, bấm nút Nội dung để soạn")
-        try {
-            val i = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(p.phone)))
-            i.putExtra("sms_body", body)
-            startActivity(i)
-        } catch (e: Exception) {
-            toast("Không mở được app tin nhắn")
-        }
     }
 
     private fun editName() {
