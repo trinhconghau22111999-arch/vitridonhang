@@ -2709,10 +2709,12 @@ class MainActivity : AppCompatActivity() {
      */
     private fun pickPlace(
         title: String,
-        list: List<Place>,
+        unsorted: List<Place>,
         nums: Map<String, Int> = emptyMap(),
         onDeleted: (() -> Unit)? = null
     ) {
+        // Luôn xếp đúng số thứ tự 1, 2, 3...; điểm chưa có số nằm cuối, giữ thứ tự cũ
+        val list = unsorted.sortedBy { nums[it.phone] ?: Int.MAX_VALUE }
         lateinit var dlg: AlertDialog
         val adapter = object : BaseAdapter() {
             override fun getCount(): Int = list.size
