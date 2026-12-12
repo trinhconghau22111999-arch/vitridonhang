@@ -1444,6 +1444,7 @@ class MainActivity : AppCompatActivity() {
         val upd = TextView(this)
         upd.text = "⬆ Cập nhật ứng dụng"
         upd.textSize = 16f
+        upd.setTextColor(Color.RED)
         upd.setPadding(0, dp(12), 0, dp(12))
         upd.setOnClickListener { dlg?.dismiss(); checkUpdate() }
         box.addView(upd)
@@ -1480,6 +1481,19 @@ class MainActivity : AppCompatActivity() {
         cap2.setTextColor(Color.GRAY)
         cap2.setPadding(0, 0, 0, dp(2))
         box.addView(cap2)
+
+        // Chỉ hiện khi hôm nay đang có chuyến đi
+        if (db.todayPlaces(today()).isNotEmpty()) {
+            val del = Button(this)
+            del.text = "Xoá chuyến đi"
+            del.isAllCaps = false
+            del.setOnClickListener { dlg?.dismiss(); deleteTrip() }
+            val lp = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            lp.topMargin = dp(12)
+            box.addView(del, lp)
+        }
         dlg = AlertDialog.Builder(this)
             .setTitle("Cài đặt")
             .setView(box)
@@ -2579,6 +2593,35 @@ class MainActivity : AppCompatActivity() {
         btnDelivered.visibility = if (deliverFeaturesOn() && n > 0) View.VISIBLE else View.GONE
         btnDeliverAll.visibility =
             if (deliverFeaturesOn() && db.todayPlaces(today()).isNotEmpty()) View.VISIBLE else View.GONE
+    }
+
+    /** Xoá chuyến đi hôm nay: bỏ hết điểm khỏi chuyến (không tính là đã giao), xoá đường và số thứ tự. */
+    private fun deleteTrip() {
+        val list = db.todayPlaces(today())
+        if (list.isEmpty()) {
+            toast("Hôm nay chưa có chuyến đi")
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Xoá chuyến đi?")
+            .setMessage("Bỏ ${list.size} điểm khỏi chuyến đi hôm nay. Các vị trí vẫn được lưu trong máy.")
+            .setPositiveButton("Xoá") { _, _ ->
+                list.forEach { db.unmarkVisit(it.phone, today()) }
+                saveOrder(emptyList())
+                routePrefs().edit().remove("num_" + today()).apply()
+                routeSeq++
+                invalidateRoute()
+                lastTable = null
+                lastStops = emptyList()
+                lastStart = null
+                clearSelection()
+                updateDeliveredButton()
+                refreshMap()
+                updateInfo()
+                toast("Đã xoá chuyến đi")
+            }
+            .setNegativeButton("Hủy", null)
+            .show()
     }
 
     /** Đã giao tất cả: đưa mọi điểm của chuyến hôm nay vào danh sách đã giao và xoá luôn chuyến đi. */
