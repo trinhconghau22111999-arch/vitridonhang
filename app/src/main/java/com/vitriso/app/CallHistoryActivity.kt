@@ -169,7 +169,6 @@ class CallHistoryActivity : AppCompatActivity() {
             tt.setTextColor(Color.BLACK)
             left.addView(tt)
             val norm = Phone.normalize(e.number)
-            val place = norm?.let { db.getPlace(it) }
             val tn = TextView(this)
             tn.text = if (e.number.isBlank()) "Số ẩn" else e.number
             tn.textSize = 15f
@@ -177,13 +176,6 @@ class CallHistoryActivity : AppCompatActivity() {
                 if (e.type == CallLog.Calls.MISSED_TYPE) Color.parseColor("#D32F2F") else Color.GRAY
             )
             left.addView(tn)
-            if (place != null) {
-                val tp = TextView(this)
-                tp.text = "📍 ${place.name}"
-                tp.textSize = 14f
-                tp.setTextColor(Color.parseColor("#2E7D32"))
-                left.addView(tp)
-            }
             row.addView(left, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
             val right = TextView(this)
