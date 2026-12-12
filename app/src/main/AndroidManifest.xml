@@ -89,15 +89,23 @@
             android:name=".CallHistoryActivity"
             android:exported="false" />
 
+        <!-- Màn hình cuộc gọi (nghe / từ chối / kết thúc / im lặng / loa / giữ) -->
+        <activity
+            android:name=".InCallActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true" />
+
         <!-- Dịch vụ cuộc gọi: cần để được đặt làm app gọi mặc định -->
         <service
             android:name=".CallService"
             android:exported="true"
             android:permission="android.permission.BIND_INCALL_SERVICE">
-            <!-- false: dùng màn hình cuộc gọi của hệ thống, app không vẽ UI gọi riêng -->
+            <!-- true: app tự vẽ màn hình cuộc gọi (InCallActivity), giống màn hình gọi của máy -->
             <meta-data
                 android:name="android.telecom.IN_CALL_SERVICE_UI"
-                android:value="false" />
+                android:value="true" />
             <intent-filter>
                 <action android:name="android.telecom.InCallService" />
             </intent-filter>
