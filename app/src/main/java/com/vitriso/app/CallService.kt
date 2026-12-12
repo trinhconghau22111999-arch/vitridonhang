@@ -127,6 +127,7 @@ class CallService : InCallService() {
     private val db by lazy { Db(applicationContext) }
 
     private var recorder: CallRecorder? = null
+    private var lastRecError = ""
 
     fun isRecording(): Boolean = recorder?.isRecording == true
 
@@ -140,11 +141,21 @@ class CallService : InCallService() {
         if (isRecording() || recordUnsupported()) return
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) !=
             android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) return
+        ) {
+            Toast.makeText(this, "Chưa cấp quyền Micro nên chưa ghi âm được cuộc gọi", Toast.LENGTH_LONG).show()
+            return
+        }
         if (startRecording()) {
             prefs.edit().putInt("fail", 0).apply()
         } else {
-            prefs.edit().putInt("fail", prefs.getInt("fail", 0) + 1).apply()
+            val n = prefs.getInt("fail", 0) + 1
+            prefs.edit().putInt("fail", n).apply()
+            // Báo lý do 2 lần đầu để biết vì sao; sau đó coi là máy không hỗ trợ và im lặng
+            Toast.makeText(
+                this,
+                "Máy không ghi âm được cuộc gọi (" + (recorder?.lastError ?: lastRecError) + ")",
+                Toast.LENGTH_LONG
+            ).show()
         }
         CallHolder.changed()
     }
@@ -156,6 +167,7 @@ class CallService : InCallService() {
         goForeground()
         val r = CallRecorder(applicationContext)
         if (!r.start(num)) {
+            lastRecError = r.lastError
             leaveForeground()
             return false
         }

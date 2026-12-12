@@ -25,6 +25,10 @@ class CallRecorder(private val ctx: Context) {
     private var startMs = 0L
     private var recNumber = ""
 
+    /** Lý do thất bại lần thử gần nhất (để báo cho người dùng). */
+    var lastError = ""
+        private set
+
     val isRecording: Boolean get() = mr != null
 
     /** Bắt đầu ghi. Trả false nếu máy không hỗ trợ ghi âm cuộc gọi. */
@@ -54,6 +58,7 @@ class CallRecorder(private val ctx: Context) {
             recNumber = number
             return true
         } catch (e: Exception) {
+            lastError = e.javaClass.simpleName + (e.message?.let { ": " + it.take(70) } ?: "")
             try { r?.release() } catch (_: Exception) {}
             discardTarget()
             return false
