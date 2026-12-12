@@ -29,10 +29,7 @@ import android.telecom.TelecomManager
 import android.os.SystemClock
 import android.text.InputType
 import android.view.Gravity
-import android.view.HapticFeedbackConstants
-import android.view.MotionEvent
 import android.view.View
-import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
@@ -59,7 +56,6 @@ import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.location.LocationManagerCompat
-import kotlin.math.abs
 import kotlin.math.max
 import org.osmdroid.config.Configuration
 import org.osmdroid.events.MapListener
@@ -2604,13 +2600,7 @@ class MainActivity : AppCompatActivity() {
     private class RowHolder(val tv: TextView, val box: FrameLayout, val iv: ImageView, val cam: TextView) {
         var place: Place? = null
         var wantPath: String? = null
-        var holdRun: Runnable? = null
     }
-
-    /** Giữ đủ lâu trên một dòng để xoá vị trí. */
-    private val HOLD_MS = 2000L
-    /** Số phone vừa được giữ đủ lâu: lần nhả tay đó không được tính là bấm để mở. */
-    private var holdFired: String? = null
 
 
     private val thumbCache = android.util.LruCache<String, Bitmap>(80)
@@ -2627,7 +2617,6 @@ class MainActivity : AppCompatActivity() {
         onDeleted: (() -> Unit)? = null
     ) {
         lateinit var dlg: AlertDialog
-        val slop = ViewConfiguration.get(this).scaledTouchSlop
         val adapter = object : BaseAdapter() {
             override fun getCount(): Int = list.size
             override fun getItem(position: Int): Any = list[position]
@@ -2659,50 +2648,11 @@ class MainActivity : AppCompatActivity() {
                     h = RowHolder(tv, box, iv, cam)
                     box.setOnClickListener {
                         val pl = h.place ?: return@setOnClickListener
-                        if (holdFired == pl.phone) { holdFired = null; return@setOnClickListener }
                         dlg.dismiss()
                         showPlace(pl)
                         if (photoFiles(pl).isEmpty()) openCapturePage(pl) else openViewer(pl)
                     }
                     r.tag = h
-                    // Giữ 2 giây trên dòng (hoặc ô ảnh) để xoá vị trí
-                    var downX = 0f
-                    var downY = 0f
-                    val holdTouch = View.OnTouchListener { v, ev ->
-                        when (ev.actionMasked) {
-                            MotionEvent.ACTION_DOWN -> {
-                                holdFired = null
-                                downX = ev.rawX
-                                downY = ev.rawY
-                                h.holdRun?.let { v.removeCallbacks(it) }
-                                val run = Runnable {
-                                    h.holdRun = null
-                                    val pl = h.place ?: return@Runnable
-                                    holdFired = pl.phone
-                                    v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                                    confirmDeletePlace(pl) {
-                                        dlg.dismiss()
-                                        onDeleted?.invoke()
-                                    }
-                                }
-                                h.holdRun = run
-                                v.postDelayed(run, HOLD_MS)
-                            }
-                            MotionEvent.ACTION_MOVE -> {
-                                if (abs(ev.rawX - downX) > slop || abs(ev.rawY - downY) > slop) {
-                                    h.holdRun?.let { v.removeCallbacks(it) }
-                                    h.holdRun = null
-                                }
-                            }
-                            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                                h.holdRun?.let { v.removeCallbacks(it) }
-                                h.holdRun = null
-                            }
-                        }
-                        false
-                    }
-                    r.setOnTouchListener(holdTouch)
-                    box.setOnTouchListener(holdTouch)
                     row = r
                 } else {
                     row = convertView
@@ -2741,7 +2691,6 @@ class MainActivity : AppCompatActivity() {
         lv.adapter = adapter
         lv.setOnItemClickListener { _, _, which, _ ->
             val pl = list[which]
-            if (holdFired == pl.phone) { holdFired = null; return@setOnItemClickListener }
             dlg.dismiss()
             showPlace(pl)
         }
