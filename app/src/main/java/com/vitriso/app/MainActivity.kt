@@ -29,10 +29,7 @@ import android.telecom.TelecomManager
 import android.os.SystemClock
 import android.text.InputType
 import android.view.Gravity
-import android.view.HapticFeedbackConstants
-import android.view.MotionEvent
 import android.view.View
-import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
@@ -59,7 +56,6 @@ import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.location.LocationManagerCompat
-import kotlin.math.abs
 import kotlin.math.max
 import org.osmdroid.config.Configuration
 import org.osmdroid.events.MapListener
@@ -105,6 +101,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvTitle: TextView
     private lateinit var btnEdit: Button
     private lateinit var btnDelPlace: Button
+    private lateinit var phoneRow: LinearLayout
+    private lateinit var tvPhone: TextView
     private lateinit var btnDirections: Button
     private lateinit var btnUpdate: Button
     private lateinit var rowTrack: LinearLayout
@@ -138,6 +136,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnAddPhoto: Button
     private var viewerFiles: List<File> = emptyList()
     private var viewerIndex = 0
+    /** Số của vị trí đang xem ảnh (để xoá đúng ảnh của vị trí đó). */
+    private var viewerPhone: String? = null
     private val MAX_PHOTOS = 3
 
     // Tự chọn điểm đã lưu khi đứng gần nó
@@ -705,15 +705,24 @@ class MainActivity : AppCompatActivity() {
         compact(btnEdit)
         btnEdit.visibility = View.GONE
         nameRow.addView(btnEdit)
-        btnDelPlace = btn("🗑 Xoá", 1f) {
+        leftCol.addView(nameRow)
+        // Dòng số điện thoại với nút Xoá vị trí bên phải
+        phoneRow = LinearLayout(this)
+        phoneRow.orientation = LinearLayout.HORIZONTAL
+        phoneRow.gravity = Gravity.CENTER_VERTICAL
+        tvPhone = TextView(this)
+        tvPhone.textSize = 14f
+        tvPhone.setTextColor(Color.parseColor("#D32F2F"))
+        phoneRow.addView(tvPhone, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        btnDelPlace = btn("🗑 Xoá vị trí", 0f) {
             selected?.let { p -> confirmDeletePlace(p) {} }
         }
         btnDelPlace.setTextColor(Color.parseColor("#C62828"))
         btnDelPlace.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(34))
         compact(btnDelPlace)
-        btnDelPlace.visibility = View.GONE
-        nameRow.addView(btnDelPlace)
-        leftCol.addView(nameRow)
+        phoneRow.addView(btnDelPlace)
+        phoneRow.visibility = View.GONE
+        leftCol.addView(phoneRow)
         tvInfo = TextView(this)
         tvInfo.textSize = 14f
         tvInfo.setTextColor(Color.BLACK)
@@ -961,6 +970,15 @@ class MainActivity : AppCompatActivity() {
         photoViewer.addView(
             bClosePhoto,
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END)
+        )
+        // Xoá ảnh đang xem (góc trên bên trái)
+        val bDelPhoto = Button(this)
+        bDelPhoto.text = "🗑 Xoá ảnh"
+        bDelPhoto.isAllCaps = false
+        bDelPhoto.setOnClickListener { confirmDeleteViewerPhoto() }
+        photoViewer.addView(
+            bDelPhoto,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START)
         )
         btnPrevPhoto = Button(this)
         btnPrevPhoto.text = "‹"
@@ -1292,6 +1310,7 @@ class MainActivity : AppCompatActivity() {
     // ---- xem ảnh toàn màn hình
 
     private fun openViewer(p: Place) {
+        viewerPhone = p.phone
         viewerFiles = photoFiles(p)
         if (viewerFiles.isEmpty()) return
         photoViewer.visibility = View.VISIBLE
@@ -1306,6 +1325,42 @@ class MainActivity : AppCompatActivity() {
         btnPrevPhoto.visibility = if (viewerIndex > 0) View.VISIBLE else View.GONE
         btnNextPhoto.visibility = if (viewerIndex < viewerFiles.size - 1) View.VISIBLE else View.GONE
         btnAddPhoto.visibility = if (viewerFiles.size < MAX_PHOTOS) View.VISIBLE else View.GONE
+    }
+
+    private fun confirmDeleteViewerPhoto() {
+        if (viewerFiles.getOrNull(viewerIndex) == null) return
+        AlertDialog.Builder(this)
+            .setTitle("Xoá ảnh này?")
+            .setMessage("Ảnh sẽ bị xoá khỏi máy. Không khôi phục được.")
+            .setPositiveButton("Xoá") { _, _ -> deleteViewerPhoto() }
+            .setNegativeButton("Hủy", null)
+            .show()
+    }
+
+    /** Xoá ảnh đang xem của vị trí; còn ảnh thì xem ảnh kế, hết ảnh thì đóng màn hình xem. */
+    private fun deleteViewerPhoto() {
+        val phone = viewerPhone ?: return
+        val file = viewerFiles.getOrNull(viewerIndex) ?: return
+        val p = db.getPlace(phone)
+        if (p != null) {
+            val remaining = p.photos.filter { it != file.name }
+            db.setPhoto(phone, remaining.joinToString(",").ifEmpty { null })
+        }
+        thumbCache.remove(file.path)
+        file.delete()
+        val updated = db.getPlace(phone)
+        if (updated != null && selected?.phone == phone) {
+            selected = updated
+            updatePlacePhoto(updated)
+        }
+        viewerFiles = updated?.let { photoFiles(it) } ?: emptyList()
+        if (viewerFiles.isEmpty()) {
+            hidePhotoViewer()
+            toast("Đã xoá ảnh")
+        } else {
+            showViewerAt(viewerIndex)
+            toast("Đã xoá ảnh")
+        }
     }
 
     private fun hidePhotoViewer() {
@@ -1885,7 +1940,6 @@ class MainActivity : AppCompatActivity() {
         rowPlace.visibility = View.VISIBLE
         rowTrack.visibility = View.VISIBLE
         btnEdit.visibility = View.VISIBLE
-        btnDelPlace.visibility = View.VISIBLE
         btnDirections.visibility = View.VISIBLE
         updateTrackButton()
         val marked = db.isMarked(p.phone, today())
@@ -2081,8 +2135,9 @@ class MainActivity : AppCompatActivity() {
         }
         val p = selected
         tvTitle.text = if (p != null) "📍 ${p.name}" else ""
+        tvPhone.text = if (p != null) "☎ ${p.phone}" else ""
+        phoneRow.visibility = if (p != null) View.VISIBLE else View.GONE
         if (p != null) {
-            add("☎ ${p.phone}\n", Color.parseColor("#D32F2F"))
             val l = curLoc
             if (l != null) {
                 val d = Geo.haversine(l.latitude, l.longitude, p.lat, p.lng)
@@ -2497,13 +2552,8 @@ class MainActivity : AppCompatActivity() {
     private class RowHolder(val tv: TextView, val box: FrameLayout, val iv: ImageView, val cam: TextView) {
         var place: Place? = null
         var wantPath: String? = null
-        var holdRun: Runnable? = null
     }
 
-    /** Giữ đủ lâu trên một dòng để xoá vị trí. */
-    private val HOLD_MS = 2000L
-    /** Số phone vừa được giữ đủ lâu: lần nhả tay đó không được tính là bấm để mở. */
-    private var holdFired: String? = null
 
     private val thumbCache = android.util.LruCache<String, Bitmap>(80)
     private val thumbExec = Executors.newSingleThreadExecutor()
@@ -2519,7 +2569,6 @@ class MainActivity : AppCompatActivity() {
         onDeleted: (() -> Unit)? = null
     ) {
         lateinit var dlg: AlertDialog
-        val slop = ViewConfiguration.get(this).scaledTouchSlop
         val adapter = object : BaseAdapter() {
             override fun getCount(): Int = list.size
             override fun getItem(position: Int): Any = list[position]
@@ -2551,50 +2600,11 @@ class MainActivity : AppCompatActivity() {
                     h = RowHolder(tv, box, iv, cam)
                     box.setOnClickListener {
                         val pl = h.place ?: return@setOnClickListener
-                        if (holdFired == pl.phone) { holdFired = null; return@setOnClickListener }
                         dlg.dismiss()
                         showPlace(pl)
                         if (photoFiles(pl).isEmpty()) openCapturePage(pl) else openViewer(pl)
                     }
                     r.tag = h
-                    // Giữ 2 giây trên dòng (hoặc ô ảnh) để xoá vị trí
-                    var downX = 0f
-                    var downY = 0f
-                    val holdTouch = View.OnTouchListener { v, ev ->
-                        when (ev.actionMasked) {
-                            MotionEvent.ACTION_DOWN -> {
-                                holdFired = null
-                                downX = ev.rawX
-                                downY = ev.rawY
-                                h.holdRun?.let { v.removeCallbacks(it) }
-                                val run = Runnable {
-                                    h.holdRun = null
-                                    val pl = h.place ?: return@Runnable
-                                    holdFired = pl.phone
-                                    v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                                    confirmDeletePlace(pl) {
-                                        dlg.dismiss()
-                                        onDeleted?.invoke()
-                                    }
-                                }
-                                h.holdRun = run
-                                v.postDelayed(run, HOLD_MS)
-                            }
-                            MotionEvent.ACTION_MOVE -> {
-                                if (abs(ev.rawX - downX) > slop || abs(ev.rawY - downY) > slop) {
-                                    h.holdRun?.let { v.removeCallbacks(it) }
-                                    h.holdRun = null
-                                }
-                            }
-                            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                                h.holdRun?.let { v.removeCallbacks(it) }
-                                h.holdRun = null
-                            }
-                        }
-                        false
-                    }
-                    r.setOnTouchListener(holdTouch)
-                    box.setOnTouchListener(holdTouch)
                     row = r
                 } else {
                     row = convertView
@@ -2633,7 +2643,6 @@ class MainActivity : AppCompatActivity() {
         lv.adapter = adapter
         lv.setOnItemClickListener { _, _, which, _ ->
             val pl = list[which]
-            if (holdFired == pl.phone) { holdFired = null; return@setOnItemClickListener }
             dlg.dismiss()
             showPlace(pl)
         }
@@ -2768,7 +2777,7 @@ class MainActivity : AppCompatActivity() {
         rowPlace.visibility = View.GONE
         rowTrack.visibility = View.GONE
         btnEdit.visibility = View.GONE
-        btnDelPlace.visibility = View.GONE
+        phoneRow.visibility = View.GONE
         btnDirections.visibility = View.GONE
         btnDeliver.visibility = View.GONE
         photoBox.visibility = View.GONE
