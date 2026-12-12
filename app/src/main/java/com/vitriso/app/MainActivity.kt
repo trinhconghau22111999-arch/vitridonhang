@@ -1420,6 +1420,18 @@ class MainActivity : AppCompatActivity() {
         handleText(phones[0])
     }
 
+    private fun deliverFeaturesOn(): Boolean =
+        getSharedPreferences("settings", MODE_PRIVATE).getBoolean("deliver_features", true)
+
+    /** Hiện/ẩn các nút Đã giao (Đã giao, Đã giao hôm nay, Đã giao tất cả) theo thanh gạt trong Cài đặt. */
+    private fun applyDeliverFeatures() {
+        updateDeliveredButton()
+        val p = selected
+        btnDeliver.visibility = if (deliverFeaturesOn() && p != null &&
+            (db.isMarked(p.phone, today()) || db.isDelivered(p.phone, today()))
+        ) View.VISIBLE else View.GONE
+    }
+
     private fun orderFeaturesOn(): Boolean =
         getSharedPreferences("settings", MODE_PRIVATE).getBoolean("order_features", true)
 
@@ -1451,6 +1463,23 @@ class MainActivity : AppCompatActivity() {
         cap.setTextColor(Color.GRAY)
         cap.setPadding(0, 0, 0, dp(2))
         box.addView(cap)
+
+        val sw2 = android.widget.Switch(this)
+        sw2.text = "Nút Đã giao"
+        sw2.textSize = 16f
+        sw2.isChecked = deliverFeaturesOn()
+        sw2.setPadding(0, dp(14), 0, 0)
+        sw2.setOnCheckedChangeListener { _, checked ->
+            getSharedPreferences("settings", MODE_PRIVATE).edit().putBoolean("deliver_features", checked).apply()
+            applyDeliverFeatures()
+        }
+        box.addView(sw2)
+        val cap2 = TextView(this)
+        cap2.text = "Bật để hiện các nút Đã giao, Đã giao hôm nay và Đã giao tất cả ở trang chính; tắt để ẩn."
+        cap2.textSize = 11f
+        cap2.setTextColor(Color.GRAY)
+        cap2.setPadding(0, 0, 0, dp(2))
+        box.addView(cap2)
         dlg = AlertDialog.Builder(this)
             .setTitle("Cài đặt")
             .setView(box)
@@ -1771,7 +1800,7 @@ class MainActivity : AppCompatActivity() {
         val marked = db.isMarked(p.phone, today())
         val delivered = db.isDelivered(p.phone, today())
         btnDeliver.text = if (delivered && !marked) "↩ Chưa giao (đưa lại)" else "✔ Đã giao"
-        btnDeliver.visibility = if (marked || delivered) View.VISIBLE else View.GONE
+        btnDeliver.visibility = if (deliverFeaturesOn() && (marked || delivered)) View.VISIBLE else View.GONE
         if (moveMap) zoomToPlace(p)
         updateInfo()
         refreshMap()
@@ -2184,7 +2213,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun refreshMap() {
         if (::btnDeliverAll.isInitialized) {
-            btnDeliverAll.visibility = if (db.todayPlaces(today()).isNotEmpty()) View.VISIBLE else View.GONE
+            btnDeliverAll.visibility =
+                if (deliverFeaturesOn() && db.todayPlaces(today()).isNotEmpty()) View.VISIBLE else View.GONE
         }
         map.overlays.clear()
         map.overlays.add(rotationOverlay)
@@ -2546,8 +2576,9 @@ class MainActivity : AppCompatActivity() {
     private fun updateDeliveredButton() {
         val n = db.deliveredPlaces(today()).size
         btnDelivered.text = "✔ Đã giao hôm nay ($n)"
-        btnDelivered.visibility = if (n > 0) View.VISIBLE else View.GONE
-        btnDeliverAll.visibility = if (db.todayPlaces(today()).isNotEmpty()) View.VISIBLE else View.GONE
+        btnDelivered.visibility = if (deliverFeaturesOn() && n > 0) View.VISIBLE else View.GONE
+        btnDeliverAll.visibility =
+            if (deliverFeaturesOn() && db.todayPlaces(today()).isNotEmpty()) View.VISIBLE else View.GONE
     }
 
     /** Đã giao tất cả: đưa mọi điểm của chuyến hôm nay vào danh sách đã giao và xoá luôn chuyến đi. */
