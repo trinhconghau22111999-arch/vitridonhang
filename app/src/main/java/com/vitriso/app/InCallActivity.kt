@@ -252,11 +252,19 @@ class InCallActivity : AppCompatActivity() {
         s.setMuted(!muted)
     }
 
+    // Loa ngoài: hệ thống báo trạng thái mới hơi trễ, nên nút đổi ngay khi chạm; khi hệ thống xác nhận (hoặc quá 1,5 giây) thì theo trạng thái thật
+    private var pendingSpeaker: Boolean? = null
+    private var pendingSpeakerAt = 0L
+
     @Suppress("DEPRECATION")
     private fun toggleSpeaker() {
         val s = CallHolder.service ?: return
-        val on = s.callAudioState?.route == CallAudioState.ROUTE_SPEAKER
-        s.setAudioRoute(if (on) CallAudioState.ROUTE_WIRED_OR_EARPIECE else CallAudioState.ROUTE_SPEAKER)
+        val on = pendingSpeaker ?: (s.callAudioState?.route == CallAudioState.ROUTE_SPEAKER)
+        val want = !on
+        pendingSpeaker = want
+        pendingSpeakerAt = System.currentTimeMillis()
+        setToggle(btnSpeaker, want, "speaker", "Loa ngoài", "speaker", "Loa ngoài")
+        s.setAudioRoute(if (want) CallAudioState.ROUTE_SPEAKER else CallAudioState.ROUTE_WIRED_OR_EARPIECE)
     }
 
     /** Nút bật/tắt: đang bật thì nền trắng, biểu tượng tối (giống màn hình gọi của máy). */
@@ -305,7 +313,12 @@ class InCallActivity : AppCompatActivity() {
 
         val st = CallHolder.service?.callAudioState
         setToggle(btnMute, st?.isMuted == true, "mic_off", "Bật tiếng", "mic", "Im lặng")
-        setToggle(btnSpeaker, st?.route == CallAudioState.ROUTE_SPEAKER, "speaker", "Loa ngoài", "speaker", "Loa ngoài")
+        val realSpeaker = st?.route == CallAudioState.ROUTE_SPEAKER
+        val pend = pendingSpeaker
+        if (pend != null && (pend == realSpeaker || System.currentTimeMillis() - pendingSpeakerAt > 1500)) {
+            pendingSpeaker = null
+        }
+        setToggle(btnSpeaker, pendingSpeaker ?: realSpeaker, "speaker", "Loa ngoài", "speaker", "Loa ngoài")
         val holding = c.state == Call.STATE_HOLDING
         setToggle(btnHold, holding, "play", "Tiếp tục", "pause", "Giữ")
         val canHold = c.state == Call.STATE_ACTIVE || holding
