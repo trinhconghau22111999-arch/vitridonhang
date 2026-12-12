@@ -1,7 +1,10 @@
 package com.vitriso.app
 
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Typeface
+import java.io.File
+import java.io.FileOutputStream
 import android.os.Bundle
 import android.os.SystemClock
 import android.widget.TextView
@@ -23,6 +26,11 @@ class ContinuousScanActivity : AppCompatActivity() {
 
     private lateinit var view: DecoratedBarcodeView
     private lateinit var beep: BeepManager
+    companion object {
+        const val EXTRA_PHOTO_PATH = "PACK_PHOTO_PATH"
+    }
+
+    private var photoPath: String? = null
     private var title = ""
     private var first: String? = null
     private var firstAt = 0L
@@ -31,6 +39,7 @@ class ContinuousScanActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         title = intent.getStringExtra(Intents.Scan.PROMPT_MESSAGE) ?: ""
+        photoPath = intent.getStringExtra(EXTRA_PHOTO_PATH)
         view = DecoratedBarcodeView(this)
         setContentView(view)
 
@@ -63,12 +72,12 @@ class ContinuousScanActivity : AppCompatActivity() {
         view.setStatusText("Quét lần 1 · $title")
 
         view.decodeContinuous(object : BarcodeCallback {
-            override fun barcodeResult(result: BarcodeResult) = onCode(result.text?.trim().orEmpty())
+            override fun barcodeResult(result: BarcodeResult) = onCode(result.text?.trim().orEmpty(), result)
             override fun possibleResultPoints(resultPoints: MutableList<com.google.zxing.ResultPoint>?) {}
         })
     }
 
-    private fun onCode(code: String) {
+    private fun onCode(code: String, result: BarcodeResult) {
         if (finished || code.isEmpty()) return
         val now = SystemClock.elapsedRealtime()
         val f = first
@@ -77,7 +86,11 @@ class ContinuousScanActivity : AppCompatActivity() {
                 first = code
                 firstAt = now
                 beep.playBeepSoundAndVibrate()
-                view.setStatusText("Đã quét lần 1: $code\nGiữ nguyên, đang quét lần 2…")
+                val shot = savePhoto(result)
+                view.setStatusText(
+                    "Đã quét lần 1: $code" + (if (shot) " · đã chụp ảnh cục hàng" else "") +
+                        "\nGiữ nguyên, đang quét lần 2…"
+                )
             }
             code == f -> {
                 // Cùng một khung hình thì không tính là lần 2: cần cách lần 1 một nhịp ngắn
@@ -91,8 +104,21 @@ class ContinuousScanActivity : AppCompatActivity() {
                 first = code
                 firstAt = now
                 beep.playBeepSoundAndVibrate()
+                savePhoto(result)
                 view.setStatusText("Khác mã lần 1, tính lại lần 1: $code\nĐang quét lần 2…")
             }
+        }
+    }
+
+    /** Chụp ảnh cục hàng ngay khi quét lần 1: lấy luôn khung hình camera lúc đọc được mã. */
+    private fun savePhoto(result: BarcodeResult): Boolean {
+        val path = photoPath ?: return false
+        return try {
+            val bmp = result.bitmap ?: return false
+            FileOutputStream(File(path)).use { bmp.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+            true
+        } catch (e: Exception) {
+            false
         }
     }
 

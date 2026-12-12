@@ -214,7 +214,11 @@ class MainActivity : AppCompatActivity() {
 
     private val scanLauncher = registerForActivityResult(ScanContract()) { result ->
         val code = result.contents
-        if (code != null) onScanned(code)
+        if (code != null) onScanned(code) else {
+            // Thoát giữa chừng: bỏ ảnh đã chụp dở
+            trackPhoto?.delete()
+            trackPhoto = null
+        }
     }
 
     // Quét mã để tìm vị trí giao: mã đã gắn vào vị trí nào thì mở vị trí đó
@@ -1386,11 +1390,20 @@ class MainActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------ quét mã vận đơn
 
-    private fun scanOptions(): ScanOptions = ScanOptions()
-        .setPrompt(trackName ?: "")
-        .setBeepEnabled(false)
-        .setOrientationLocked(true)
-        .setCaptureActivity(ContinuousScanActivity::class.java)
+    private fun scanOptions(): ScanOptions {
+        // Ảnh cục hàng được chụp tự động ngay sau lần quét 1, lưu vào file này
+        trackPhoto?.delete()
+        val dir = File(filesDir, "photos")
+        dir.mkdirs()
+        val f = File(dir, "pack_${trackPhone ?: "x"}_${System.currentTimeMillis()}.jpg")
+        trackPhoto = f
+        return ScanOptions()
+            .setPrompt(trackName ?: "")
+            .setBeepEnabled(false)
+            .setOrientationLocked(true)
+            .setCaptureActivity(ContinuousScanActivity::class.java)
+            .addExtra(ContinuousScanActivity.EXTRA_PHOTO_PATH, f.absolutePath)
+    }
 
     private fun launchScan() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
@@ -1515,7 +1528,7 @@ class MainActivity : AppCompatActivity() {
         launchScan()
     }
 
-    /** Màn quét đã tự quét đủ 2 lần cùng một mã: lưu luôn, không chụp ảnh, không hỏi lại. */
+    /** Màn quét đã tự quét đủ 2 lần cùng một mã (ảnh cục hàng chụp lúc quét lần 1): lưu luôn. */
     private fun onScanned(code: String) {
         val phone = trackPhone ?: return
         if (db.hasTracking(phone, code)) {
