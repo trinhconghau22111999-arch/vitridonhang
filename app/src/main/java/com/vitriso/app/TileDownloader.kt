@@ -7,6 +7,7 @@ import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.floor
@@ -17,13 +18,14 @@ import kotlin.math.tan
 
 /**
  * Tải bản đồ offline theo đúng giới hạn của máy chủ OSM:
- * - chỉ 1 kết nối, mỗi ô cách nhau >= 1 giây (không tải dồn dập như CacheManager)
+ * - tối đa 2 kết nối song song (đúng mức OSM cho phép), mỗi kết nối nghỉ giữa các ô
  * - ô đã có trong máy thì bỏ qua, không tải lại
  * - bị 429/403/5xx thì dừng chờ (theo Retry-After nếu có, không thì tăng dần) rồi tải tiếp,
  *   không bỏ cuộc cho tới khi tải xong hoặc người dùng bấm dừng
  */
 object TileDownloader {
-    private const val BASE_DELAY_MS = 1000L
+    private const val WORKERS = 2
+    private const val BASE_DELAY_MS = 400L
     private const val MAX_DELAY_MS = 3000L
     private const val MAX_BACKOFF_MS = 10 * 60 * 1000L
     private const val EXPIRE_MS = 90L * 24 * 3600 * 1000
@@ -31,9 +33,8 @@ object TileDownloader {
     @Volatile
     var total = 0
         private set
-    @Volatile
-    var done = 0
-        private set
+    private val doneCount = AtomicInteger(0)
+    val done: Int get() = doneCount.get()
     @Volatile
     var running = false
         private set
@@ -42,6 +43,7 @@ object TileDownloader {
         private set
     @Volatile private var cancel = false
     private var thread: Thread? = null
+    private val workers = ArrayList<Thread>()
     private var writer: SqlTileWriter? = null
 
     private fun tileX(lon: Double, z: Int) = floor((lon + 180.0) / 360.0 * (1 shl z)).toInt()
@@ -72,6 +74,7 @@ object TileDownloader {
     fun stop() {
         cancel = true
         thread?.interrupt()
+        synchronized(workers) { workers.forEach { it.interrupt() } }
     }
 
     @Synchronized
@@ -82,60 +85,75 @@ object TileDownloader {
         if (running) return
         cancel = false
         running = true
-        done = 0
+        doneCount.set(0)
         status = "Đang chuẩn bị…"
         val list = tiles(lat, lon, rKm, zMin, zMax)
         total = list.size
+        val next = AtomicInteger(0)
+        @Volatile var delay = BASE_DELAY_MS
+
+        // Một kết nối: lấy ô kế tiếp trong danh sách, tải, nghỉ, lặp lại
+        fun worker(w: SqlTileWriter) {
+            while (!cancel) {
+                val i = next.getAndIncrement()
+                if (i >= list.size) return
+                val idx = list[i]
+                if (w.exists(source, idx)) { doneCount.incrementAndGet(); continue }
+                var attempt = 0
+                while (!cancel) {
+                    var wait = 0L
+                    try {
+                        val c = URL(source.getTileURLString(idx)).openConnection() as HttpURLConnection
+                        c.connectTimeout = 15000
+                        c.readTimeout = 20000
+                        c.setRequestProperty("User-Agent", ua)
+                        try {
+                            val code = c.responseCode
+                            if (code == 200) {
+                                val bytes = c.inputStream.use { it.readBytes() }
+                                synchronized(w) {
+                                    w.saveFile(source, idx, ByteArrayInputStream(bytes),
+                                        System.currentTimeMillis() + EXPIRE_MS)
+                                }
+                                doneCount.incrementAndGet()
+                                status = "Đang tải"
+                                attempt = 0
+                                pause(delay)
+                                break
+                            } else if (code == 404) {
+                                doneCount.incrementAndGet(); break
+                            } else {
+                                val ra = (c.getHeaderField("Retry-After")?.toLongOrNull() ?: 0L) * 1000
+                                wait = max(ra, min(30000L * (1L shl min(attempt, 5)), MAX_BACKOFF_MS))
+                                delay = min(delay + 500, MAX_DELAY_MS) // bị chặn thì chậm lại
+                                status = "OSM báo HTTP $code, chờ ${wait / 1000}s rồi tải tiếp"
+                            }
+                        } finally {
+                            c.disconnect()
+                        }
+                    } catch (e: InterruptedException) {
+                        throw e
+                    } catch (e: IOException) {
+                        wait = min(15000L * (attempt + 1), 120000L)
+                        status = "Mất mạng, chờ ${wait / 1000}s rồi tải tiếp"
+                    }
+                    attempt++
+                    pause(wait)
+                }
+            }
+        }
+
         thread = Thread {
             var completed = false
             try {
                 val w = writer ?: SqlTileWriter().also { writer = it }
-                var delay = BASE_DELAY_MS
-                for (idx in list) {
-                    if (cancel) break
-                    if (w.exists(source, idx)) { done++; continue }
-                    var attempt = 0
-                    while (!cancel) {
-                        var wait = 0L
-                        try {
-                            val c = URL(source.getTileURLString(idx)).openConnection() as HttpURLConnection
-                            c.connectTimeout = 15000
-                            c.readTimeout = 20000
-                            c.setRequestProperty("User-Agent", ua)
-                            try {
-                                val code = c.responseCode
-                                if (code == 200) {
-                                    val bytes = c.inputStream.use { it.readBytes() }
-                                    w.saveFile(source, idx, ByteArrayInputStream(bytes),
-                                        System.currentTimeMillis() + EXPIRE_MS)
-                                    done++
-                                    status = "Đang tải"
-                                    attempt = 0
-                                    pause(delay)
-                                    break
-                                } else if (code == 404) {
-                                    done++; break
-                                } else {
-                                    val ra = (c.getHeaderField("Retry-After")?.toLongOrNull() ?: 0L) * 1000
-                                    wait = max(ra, min(30000L * (1L shl min(attempt, 5)), MAX_BACKOFF_MS))
-                                    delay = min(delay + 500, MAX_DELAY_MS) // chậm lại thêm
-                                    status = "OSM báo HTTP $code, chờ ${wait / 1000}s rồi tải tiếp"
-                                }
-                            } finally {
-                                c.disconnect()
-                            }
-                        } catch (e: InterruptedException) {
-                            throw e
-                        } catch (e: IOException) {
-                            wait = min(15000L * (attempt + 1), 120000L)
-                            status = "Mất mạng, chờ ${wait / 1000}s rồi tải tiếp"
-                        }
-                        attempt++
-                        pause(wait)
-                    }
-                }
-                completed = !cancel
+                val ts = (1..WORKERS).map { Thread { try { worker(w) } catch (_: Exception) {} }.also { t -> t.isDaemon = true } }
+                synchronized(workers) { workers.clear(); workers.addAll(ts) }
+                ts.forEach { it.start() }
+                ts.forEach { it.join() }
+                completed = !cancel && doneCount.get() >= list.size
             } catch (_: InterruptedException) {
+                synchronized(workers) { workers.forEach { it.interrupt() } }
             } catch (_: Exception) {
             } finally {
                 running = false

@@ -490,7 +490,7 @@ class MainActivity : AppCompatActivity() {
         val radii = intArrayOf(3, 5, 10) // km
         val labels = radii.map { r ->
             val n = TileDownloader.count(center.latitude, center.longitude, r, zMinOff, zMaxOff)
-            val mins = n * 1.2 / 60
+            val mins = n * 0.3 / 60
             "Bán kính $r km  (~$n ô ảnh, khoảng ${n * 15 / 1024 + 1} MB, ~${mins.toInt() + 1} phút)"
         }.toTypedArray()
         AlertDialog.Builder(this)
