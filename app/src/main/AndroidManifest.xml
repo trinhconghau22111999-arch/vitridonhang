@@ -84,6 +84,12 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- Danh bạ: cả trang các số + địa điểm đã lưu -->
+        <activity
+            android:name=".ContactsActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- Lịch sử cuộc gọi -->
         <activity
             android:name=".CallHistoryActivity"

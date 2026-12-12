@@ -824,8 +824,9 @@ class MainActivity : AppCompatActivity() {
         rowMain.orientation = LinearLayout.HORIZONTAL
         btnDirections = btn("Chỉ đường", 1f) { directions() }
         rowMain.addView(btnDirections)
-        rowMain.addView(btn("Tạo chuyến đi", 2f) { computeRoute() })
+        rowMain.addView(btn("Tạo chuyến đi", 1.6f) { computeRoute() })
         rowMain.addView(btn("Tất cả", 1f) { showAll() })
+        rowMain.addView(btn("Danh bạ", 1f) { contactsLauncher.launch(Intent(this, ContactsActivity::class.java)) })
         rowMain.addView(btn("Bàn phím", 1f) { startActivity(Intent(this, DialerActivity::class.java)) })
         bottom.addView(rowMain)
 
@@ -1655,6 +1656,15 @@ class MainActivity : AppCompatActivity() {
         getSharedPreferences("settings", MODE_PRIVATE).getBoolean("order_features", false)
 
     // ---- chia sẻ / nhập dữ liệu (vị trí + số điện thoại + hình ảnh)
+
+    private val contactsLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        if (r.resultCode == RESULT_OK) {
+            val phone = r.data?.getStringExtra(ContactsActivity.EXTRA_PHONE) ?: return@registerForActivityResult
+            val p = db.getPlace(phone) ?: return@registerForActivityResult
+            cancelCaptureIfOpen()
+            showPlace(p)
+        }
+    }
 
     private val importLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) importData(uri)
