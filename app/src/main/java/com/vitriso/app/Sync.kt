@@ -67,6 +67,9 @@ class Sync(private val ctx: Context, private val db: Db) {
     private val prefs = ctx.getSharedPreferences("sync", Context.MODE_PRIVATE)
     private val main = Handler(Looper.getMainLooper())
     private val lock = Any()
+
+    /** vitridonhang (com.vitriso.app) là máy CHÍNH, nối được nhiều máy phụ; vitridonhang2 là máy PHỤ, chỉ nối với máy chính. */
+    private val role: String = if (ctx.packageName == "com.vitriso.app") "main" else "sub"
     private val photosDir = File(ctx.filesDir, "photos").also { it.mkdirs() }
 
     /** Mã riêng của bản cài này, giữ nguyên qua các lần mở app (để danh sách Firebase không bị rác). */
@@ -90,7 +93,7 @@ class Sync(private val ctx: Context, private val db: Db) {
 
     fun enabled() = code.isNotEmpty()
 
-    fun statusText(): String = "Tìm nhau qua Firebase: $cloudStatus\nTrao đổi qua Wi-Fi: $lanStatus"
+    fun statusText(): String = (if (role == "main") "Vai trò: MÁY CHÍNH (nối nhiều máy phụ)\n" else "Vai trò: máy phụ (nối với máy chính)\n") + "Tìm nhau qua Firebase: $cloudStatus\nTrao đổi qua Wi-Fi: $lanStatus"
 
     private fun sha(s: String) =
         MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
@@ -332,6 +335,7 @@ class Sync(private val ctx: Context, private val db: Db) {
                 f.put("port", JSONObject().put("integerValue", port.toString()))
                 f.put("seen", JSONObject().put("integerValue", now.toString()))
                 f.put("app", JSONObject().put("stringValue", ctx.packageName))
+                f.put("role", JSONObject().put("stringValue", role))
                 val w = JSONObject().put("update", JSONObject().put("name", docName("peers/$myId")).put("fields", f))
                 commit(JSONArray().put(w))
             }
@@ -351,8 +355,10 @@ class Sync(private val ctx: Context, private val db: Db) {
                 val pip = fStr(f, "ip") ?: continue
                 val pport = fLong(f, "port").toInt()
                 if (pport <= 0 || me == null || !sameSubnet(me, pip)) continue
+                val prole = fStr(f, "role") ?: "sub"
+                if (role != "main" && prole != "main") continue
                 near++
-                consider(id, pip, pport)
+                consider(id, pip, pport, prole)
             }
             if (stale.length() > 0) try { commit(stale) } catch (_: Exception) {}
             val t = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())
@@ -376,8 +382,10 @@ class Sync(private val ctx: Context, private val db: Db) {
     // ------------------------------------------------------------------ CÙNG WI-FI (LAN)
 
     /** Có máy khác (từ Firebase hoặc UDP) -> ghi nhớ rồi đồng bộ nếu cần. */
-    private fun consider(id: String, ip: String, port: Int) {
+    private fun consider(id: String, ip: String, port: Int, peerRole: String) {
         if (id == myId) return
+        // Máy phụ không nối với máy phụ khác: mọi thứ đi qua máy chính
+        if (role != "main" && peerRole != "main") return
         val p = peers.getOrPut(id) { Peer(ip, port) }
         if (p.ip != ip || p.port != port) {
             p.ip = ip
@@ -467,7 +475,7 @@ class Sync(private val ctx: Context, private val db: Db) {
     private fun announce() {
         val sock = udp ?: return
         val port = server?.localPort ?: return
-        val data = "$PROTO|${lanHash()}|$myId|$port".toByteArray()
+        val data = "$PROTO|${lanHash()}|$myId|$port|$role".toByteArray()
         for (a in broadcastAddrs()) {
             try {
                 sock.send(DatagramPacket(data, data.size, a, UDP_PORT))
@@ -478,9 +486,9 @@ class Sync(private val ctx: Context, private val db: Db) {
 
     private fun onAnnounce(msg: String, ip: String) {
         val f = msg.split("|")
-        if (f.size != 4 || f[0] != PROTO || f[1] != lanHash() || f[2] == myId) return
+        if (f.size != 5 || f[0] != PROTO || f[1] != lanHash() || f[2] == myId) return
         val port = f[3].toIntOrNull() ?: return
-        consider(f[2], ip, port)
+        consider(f[2], ip, port, f[4])
     }
 
     private fun writeBig(out: DataOutputStream, s: String) {
