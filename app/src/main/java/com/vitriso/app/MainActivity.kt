@@ -2412,7 +2412,7 @@ class MainActivity : AppCompatActivity() {
             toast("Chưa lưu vị trí nào")
             return
         }
-        pickPlace("Tất cả vị trí đã lưu (${l.size})", l)
+        pickPlace("Tất cả vị trí đã lưu (${l.size})", l, savedNumbers())
     }
 
     private class RowHolder(val tv: TextView, val box: FrameLayout, val iv: ImageView, val cam: TextView) {
@@ -2423,8 +2423,11 @@ class MainActivity : AppCompatActivity() {
     private val thumbCache = android.util.LruCache<String, Bitmap>(80)
     private val thumbExec = Executors.newSingleThreadExecutor()
 
-    /** Danh sách vị trí: mỗi dòng có ô ảnh bên phải (ảnh đầu tiên, hoặc 📷 nếu chưa có ảnh). */
-    private fun pickPlace(title: String, list: List<Place>) {
+    /**
+     * Danh sách vị trí: mỗi dòng có ô ảnh bên phải (ảnh đầu tiên, hoặc 📷 nếu chưa có ảnh).
+     * [nums]: số thứ tự trong chuyến đi hôm nay (theo số điện thoại), hiện đầu dòng nếu có.
+     */
+    private fun pickPlace(title: String, list: List<Place>, nums: Map<String, Int> = emptyMap()) {
         lateinit var dlg: AlertDialog
         val adapter = object : BaseAdapter() {
             override fun getCount(): Int = list.size
@@ -2468,7 +2471,8 @@ class MainActivity : AppCompatActivity() {
                     h = convertView.tag as RowHolder
                 }
                 h.place = p
-                h.tv.text = "${p.name} – ${p.phone}"
+                val num = nums[p.phone]
+                h.tv.text = (if (num != null) "$num. " else "") + "${p.name} – ${p.phone}"
                 // Ảnh nhỏ: lấy từ cache hoặc đọc ở luồng nền, không đọc file trên luồng giao diện
                 val first = p.photos.firstOrNull()
                 val path = first?.let { File(File(filesDir, "photos"), it).path }
