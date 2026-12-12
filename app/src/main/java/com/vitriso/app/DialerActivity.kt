@@ -255,16 +255,7 @@ class DialerActivity : AppCompatActivity() {
     }
 
     /** Các SIM đang dùng để gọi (máy hai SIM sẽ có hai tài khoản). */
-    private fun simAccounts(): List<PhoneAccountHandle> {
-        return try {
-            val tm = getSystemService(Context.TELECOM_SERVICE) as TelecomManager
-            tm.callCapablePhoneAccounts.filter { h ->
-                tm.getPhoneAccount(h)?.hasCapabilities(PhoneAccount.CAPABILITY_SIM_SUBSCRIPTION) == true
-            }
-        } catch (e: SecurityException) {
-            emptyList()
-        }
-    }
+    private fun simAccounts(): List<PhoneAccountHandle> = Sims.accounts(this)
 
     /** Máy hai SIM: hiện Gọi SIM 1 và Gọi SIM 2 để chọn. Máy một SIM: giữ nút Gọi như cũ. */
     private fun loadSimButtons(askPerm: Boolean = true) {

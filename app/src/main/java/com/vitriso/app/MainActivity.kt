@@ -24,6 +24,7 @@ import android.net.Uri
 import android.provider.Settings
 import android.os.Build
 import android.os.Bundle
+import android.telecom.PhoneAccountHandle
 import android.telecom.TelecomManager
 import android.os.SystemClock
 import android.text.InputType
@@ -156,6 +157,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var unsavedPage: LinearLayout
     private lateinit var tvUnsavedNum: TextView
     private var unsavedPhone: String? = null
+    /** Hàng nút Gọi của trang "Số này chưa lưu vị trí": một nút, hoặc Gọi SIM 1 / SIM 2 nếu máy hai SIM. */
+    private lateinit var callRow: LinearLayout
+    private var askedPhoneState = false
     private var savePhotoView: ImageView? = null
     private var savePhotoFile: File? = null
     // Hộp "Lưu vị trí" đang mở (để dựng lại nếu Android đóng app lúc đang chụp ảnh)
@@ -263,14 +267,21 @@ class MainActivity : AppCompatActivity() {
         }
 
     private var pendingCall: String? = null
+    private var pendingCallHandle: PhoneAccountHandle? = null
     private val callPermLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
             val num = pendingCall
+            val h = pendingCallHandle
             pendingCall = null
+            pendingCallHandle = null
             if (num != null) {
-                if (ok) placeCall(num) else dialOtherApp(num)
+                if (ok) placeCall(num, h) else dialOtherApp(num)
             }
         }
+
+    /** Xin quyền đọc trạng thái điện thoại để biết máy có hai SIM hay không. */
+    private val phoneStatePermLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { refreshCallButtons() }
 
     private val permLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
@@ -835,11 +846,13 @@ class MainActivity : AppCompatActivity() {
             hideUnsavedPage()
             if (n != null) startSaveFlow(n)
         })
-        unsavedPage.addView(bigBtn("Gọi", Color.parseColor("#2E7D32")) {
-            val n = unsavedPhone
-            hideUnsavedPage()
-            if (n != null) callNumber(n)
-        })
+        callRow = LinearLayout(this)
+        callRow.orientation = LinearLayout.HORIZONTAL
+        val lpCallRow = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        lpCallRow.bottomMargin = dp(14)
+        callRow.layoutParams = lpCallRow
+        unsavedPage.addView(callRow)
+        refreshCallButtons()
         unsavedPage.addView(bigBtn("💬 Nhắn tin", Color.parseColor("#00838F")) {
             unsavedPhone?.let { sendSmsTo(it) }
         })
@@ -1124,6 +1137,45 @@ class MainActivity : AppCompatActivity() {
         btnZoom.visibility = View.GONE
         infoRow.visibility = View.GONE
         unsavedPage.visibility = View.VISIBLE
+        refreshCallButtons()
+        if (!Sims.hasPermission(this) && !askedPhoneState) {
+            askedPhoneState = true
+            phoneStatePermLauncher.launch(Manifest.permission.READ_PHONE_STATE)
+        }
+    }
+
+    /** Máy hai SIM: hai nút Gọi SIM 1 / Gọi SIM 2 cạnh nhau; máy một SIM: một nút Gọi. */
+    private fun refreshCallButtons() {
+        if (!::callRow.isInitialized) return
+        callRow.removeAllViews()
+        val sims = Sims.accounts(this)
+        if (sims.size >= 2) {
+            sims.take(2).forEachIndexed { i, h ->
+                val lp = LinearLayout.LayoutParams(0, dp(64), 1f)
+                if (i == 0) lp.rightMargin = dp(7) else lp.leftMargin = dp(7)
+                callRow.addView(callButton("Gọi SIM ${i + 1}", h), lp)
+            }
+        } else {
+            callRow.addView(
+                callButton("Gọi", null),
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(64))
+            )
+        }
+    }
+
+    private fun callButton(label: String, h: PhoneAccountHandle?): Button {
+        val b = Button(this)
+        b.text = label
+        b.textSize = 18f
+        b.isAllCaps = false
+        b.setTextColor(Color.WHITE)
+        b.setBackgroundColor(Color.parseColor("#2E7D32"))
+        b.setOnClickListener {
+            val n = unsavedPhone
+            hideUnsavedPage()
+            if (n != null) callNumber(n, h)
+        }
+        return b
     }
 
     private fun hideUnsavedPage() {
@@ -2362,22 +2414,25 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun callNumber(num: String) {
+    private fun callNumber(num: String, h: PhoneAccountHandle? = null) {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) ==
             PackageManager.PERMISSION_GRANTED
         ) {
-            placeCall(num)
+            placeCall(num, h)
         } else {
             pendingCall = num
+            pendingCallHandle = h
             callPermLauncher.launch(Manifest.permission.CALL_PHONE)
         }
     }
 
     /** Gọi thẳng qua hệ thống (không đi vòng lại chính app này dù đã đặt mặc định). */
     @SuppressLint("MissingPermission")
-    private fun placeCall(num: String) {
+    private fun placeCall(num: String, h: PhoneAccountHandle? = null) {
         try {
-            startActivity(Intent(Intent.ACTION_CALL, Uri.parse("tel:$num")))
+            val i = Intent(Intent.ACTION_CALL, Uri.parse("tel:$num"))
+            if (h != null) i.putExtra(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, h)
+            startActivity(i)
         } catch (e: Exception) {
             dialOtherApp(num)
         }
