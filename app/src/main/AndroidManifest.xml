@@ -75,6 +75,12 @@
             android:exported="false"
             android:windowSoftInputMode="stateHidden" />
 
+        <!-- Ghi chú: nội dung tin nhắn soạn sẵn -->
+        <activity
+            android:name=".NoteActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- Lịch sử cuộc gọi -->
         <activity
             android:name=".CallHistoryActivity"
