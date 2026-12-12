@@ -88,19 +88,8 @@ class Sync(private val ctx: Context, private val db: Db) {
     @Volatile private var lastRecvCount = 0
     private val subSeen = ConcurrentHashMap<String, Long>()
 
-    var code: String
-        // Mặc định "xulyGHN". Chỉ khi người dùng bấm "Tắt đồng bộ" (cờ off) mới thật sự tắt.
-        get() {
-            if (prefs.getBoolean("off", false)) return ""
-            return (prefs.getString("code", "") ?: "").ifEmpty { DEFAULT_CODE }
-        }
-        set(v) {
-            val t = v.trim()
-            prefs.edit().putBoolean("off", t.isEmpty()).putString("code", t).apply()
-            lastRegistry = 0
-            peers.clear()
-            subSeen.clear()
-        }
+    /** Mã đồng bộ cố định "xulyGHN", không cho đổi và không cho tắt. */
+    val code: String get() = DEFAULT_CODE
 
     fun enabled() = code.isNotEmpty()
 

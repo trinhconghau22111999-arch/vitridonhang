@@ -1777,7 +1777,7 @@ class MainActivity : AppCompatActivity() {
         box.orientation = LinearLayout.VERTICAL
         box.setPadding(dp(20), dp(8), dp(20), dp(8))
         val hint = TextView(this)
-        hint.text = if (sync.isMain) "Máy chính: nhập cùng Mã đồng bộ với các máy phụ (vitridonhang2, cùng Wi-Fi). Máy phụ tự gửi vị trí sang đây, chạy nền; xóa ở máy nào chỉ xóa ở máy đó." else "Máy phụ: nhập cùng Mã đồng bộ với máy chính (vitridonhang, cùng Wi-Fi). Vị trí lưu ở đây tự gửi sang máy chính, chạy nền, không cần mở app."
+        hint.text = if (sync.isMain) "Máy chính: Mã đồng bộ cố định, các máy phụ (vitridonhang2, cùng Wi-Fi) tự gửi vị trí sang đây, chạy nền; xóa ở máy nào chỉ xóa ở máy đó." else "Máy phụ: Mã đồng bộ cố định, vị trí lưu ở đây tự gửi sang máy chính (cùng Wi-Fi), chạy nền, không cần mở app."
         hint.textSize = 12f
         hint.setTextColor(Color.GRAY)
         box.addView(hint)
@@ -1785,6 +1785,7 @@ class MainActivity : AppCompatActivity() {
         et.hint = "Mã đồng bộ (tối thiểu 4 ký tự)"
         et.setSingleLine()
         et.setText(sync.code)
+        et.isEnabled = false // mã cố định, không cho đổi
         box.addView(et)
         val st = TextView(this)
         st.textSize = 13f
@@ -1801,28 +1802,17 @@ class MainActivity : AppCompatActivity() {
         val d = AlertDialog.Builder(this)
             .setTitle("Đồng bộ")
             .setView(box)
-            .setPositiveButton("Lưu & đồng bộ", null)
-            .setNeutralButton("Tắt đồng bộ") { _, _ ->
-                sync.code = ""
-                SyncService.stop(applicationContext)
-                toast("Đã tắt đồng bộ")
-            }
+            .setPositiveButton("Đồng bộ ngay", null)
             .setNegativeButton("Đóng", null)
             .create()
         d.setOnDismissListener { st.removeCallbacks(upd) }
         d.show()
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val c = et.text.toString().trim()
-            if (c.length < 4) {
-                toast("Mã đồng bộ cần ít nhất 4 ký tự")
-            } else {
-                sync.code = c
-                sync.restart()
-                sync.syncNow()
-                SyncService.ensure(applicationContext)
-                askIgnoreBatteryOptimizations()
-                st.text = "Đang đồng bộ…"
-            }
+            sync.restart()
+            sync.syncNow()
+            SyncService.ensure(applicationContext)
+            askIgnoreBatteryOptimizations()
+            st.text = "Đang đồng bộ…"
         }
     }
 
