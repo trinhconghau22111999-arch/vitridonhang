@@ -169,22 +169,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var bottomPanel: View
     private lateinit var mapParams: FrameLayout.LayoutParams
 
-    /** Xem đầy đủ thông tin và danh sách chuyến đi trong một hộp. */
-    private fun showFullInfo() {
-        val tv = TextView(this)
-        tv.text = tvInfo.text
-        tv.textSize = 15f
-        tv.setTextColor(Color.BLACK)
-        tv.setPadding(dp(20), dp(12), dp(20), dp(12))
-        val scroll = ScrollView(this)
-        scroll.addView(tv)
-        AlertDialog.Builder(this)
-            .setTitle("Chi tiết")
-            .setView(scroll)
-            .setNegativeButton("Đóng", null)
-            .show()
-    }
-
     /** Bản đồ chiếm phần trên, dừng đúng ở mép trên bảng thông tin. */
     private fun fitMapAbovePanel() {
         if (!::mapParams.isInitialized || !::bottomPanel.isInitialized) return
@@ -754,9 +738,9 @@ class MainActivity : AppCompatActivity() {
         tvInfo.setTextColor(Color.BLACK)
         val sv = ScrollView(this)
         sv.addView(tvInfo)
-        // Khung thông tin thu gọn (vài dòng đầu); chạm vào để xem đầy đủ. Nhờ đó bản đồ được rộng hơn.
-        sv.setOnClickListener { showFullInfo() }
-        leftCol.addView(sv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(64)))
+        // Khung danh sách chuyến đi: thấy sẵn vài dòng, vuốt lên xuống để xem hết
+        val infoH = (resources.displayMetrics.heightPixels * 0.3f).toInt()
+        leftCol.addView(sv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, infoH))
         infoRow = LinearLayout(this)
         infoRow.orientation = LinearLayout.HORIZONTAL
         infoRow.gravity = Gravity.TOP
