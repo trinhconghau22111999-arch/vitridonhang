@@ -24,8 +24,8 @@ Không đổi keystore và ID này, nếu không APK mới sẽ không cài đè
 
 ## Làm app gọi điện thật (đặt làm mặc định)
 - Nút **Bàn phím** mở trang gọi điện: bàn phím số, nút **Gọi**, nút **Vị trí** (xem vị trí của số đang nhập), giữ nút 0 để nhập +, giữ nút xóa để xóa hết.
-- Bấm **Đặt làm app gọi mặc định** -> chọn đồng ý trong hộp hệ thống. Từ đó app nhận và hiển thị mọi cuộc gọi đến / đi:
-  trả lời, từ chối, kết thúc, tắt tiếng, loa ngoài, hiện tên vị trí đã lưu nếu số đó có trong app.
+- Bấm **Đặt làm app gọi mặc định** -> chọn đồng ý trong hộp hệ thống. Từ đó mọi cuộc gọi đi / đến đi qua app
+  và dùng **màn hình cuộc gọi của hệ thống** (trả lời, kết thúc, tắt tiếng, loa ngoài...).
 - Bấm vào số điện thoại ở bất kỳ app nào sẽ vào thẳng Vị Trí Số. Nút **Gọi** trong app gọi qua hệ thống.
 - Muốn đổi lại: Cài đặt > Ứng dụng > Ứng dụng mặc định > Ứng dụng điện thoại.
 
