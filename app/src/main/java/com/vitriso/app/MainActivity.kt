@@ -104,6 +104,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnDeliver: Button
     private lateinit var tvTitle: TextView
     private lateinit var btnEdit: Button
+    private lateinit var btnDelPlace: Button
     private lateinit var btnDirections: Button
     private lateinit var btnUpdate: Button
     private lateinit var rowTrack: LinearLayout
@@ -137,8 +138,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnAddPhoto: Button
     private var viewerFiles: List<File> = emptyList()
     private var viewerIndex = 0
-    /** Số của vị trí đang xem ảnh (để xoá đúng ảnh của vị trí đó). */
-    private var viewerPhone: String? = null
     private val MAX_PHOTOS = 3
 
     // Tự chọn điểm đã lưu khi đứng gần nó
@@ -697,6 +696,8 @@ class MainActivity : AppCompatActivity() {
         tvTitle = TextView(this)
         tvTitle.textSize = 26f
         tvTitle.setTypeface(null, android.graphics.Typeface.BOLD)
+        tvTitle.maxLines = 1
+        tvTitle.ellipsize = android.text.TextUtils.TruncateAt.END
         tvTitle.setTextColor(Color.parseColor("#2E7D32"))
         nameRow.addView(tvTitle, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         btnEdit = btn("Sửa tên", 1f) { editName() }
@@ -704,6 +705,14 @@ class MainActivity : AppCompatActivity() {
         compact(btnEdit)
         btnEdit.visibility = View.GONE
         nameRow.addView(btnEdit)
+        btnDelPlace = btn("🗑 Xoá", 1f) {
+            selected?.let { p -> confirmDeletePlace(p) {} }
+        }
+        btnDelPlace.setTextColor(Color.parseColor("#C62828"))
+        btnDelPlace.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(34))
+        compact(btnDelPlace)
+        btnDelPlace.visibility = View.GONE
+        nameRow.addView(btnDelPlace)
         leftCol.addView(nameRow)
         tvInfo = TextView(this)
         tvInfo.textSize = 14f
@@ -952,15 +961,6 @@ class MainActivity : AppCompatActivity() {
         photoViewer.addView(
             bClosePhoto,
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END)
-        )
-        // Xoá ảnh đang xem (góc trên bên trái)
-        val bDelPhoto = Button(this)
-        bDelPhoto.text = "🗑 Xoá ảnh"
-        bDelPhoto.isAllCaps = false
-        bDelPhoto.setOnClickListener { confirmDeleteViewerPhoto() }
-        photoViewer.addView(
-            bDelPhoto,
-            FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START)
         )
         btnPrevPhoto = Button(this)
         btnPrevPhoto.text = "‹"
@@ -1292,7 +1292,6 @@ class MainActivity : AppCompatActivity() {
     // ---- xem ảnh toàn màn hình
 
     private fun openViewer(p: Place) {
-        viewerPhone = p.phone
         viewerFiles = photoFiles(p)
         if (viewerFiles.isEmpty()) return
         photoViewer.visibility = View.VISIBLE
@@ -1307,42 +1306,6 @@ class MainActivity : AppCompatActivity() {
         btnPrevPhoto.visibility = if (viewerIndex > 0) View.VISIBLE else View.GONE
         btnNextPhoto.visibility = if (viewerIndex < viewerFiles.size - 1) View.VISIBLE else View.GONE
         btnAddPhoto.visibility = if (viewerFiles.size < MAX_PHOTOS) View.VISIBLE else View.GONE
-    }
-
-    private fun confirmDeleteViewerPhoto() {
-        if (viewerFiles.getOrNull(viewerIndex) == null) return
-        AlertDialog.Builder(this)
-            .setTitle("Xoá ảnh này?")
-            .setMessage("Ảnh sẽ bị xoá khỏi máy. Không khôi phục được.")
-            .setPositiveButton("Xoá") { _, _ -> deleteViewerPhoto() }
-            .setNegativeButton("Hủy", null)
-            .show()
-    }
-
-    /** Xoá ảnh đang xem của vị trí; còn ảnh thì xem ảnh kế, hết ảnh thì đóng màn hình xem. */
-    private fun deleteViewerPhoto() {
-        val phone = viewerPhone ?: return
-        val file = viewerFiles.getOrNull(viewerIndex) ?: return
-        val p = db.getPlace(phone)
-        if (p != null) {
-            val remaining = p.photos.filter { it != file.name }
-            db.setPhoto(phone, remaining.joinToString(",").ifEmpty { null })
-        }
-        thumbCache.remove(file.path)
-        file.delete()
-        val updated = db.getPlace(phone)
-        if (updated != null && selected?.phone == phone) {
-            selected = updated
-            updatePlacePhoto(updated)
-        }
-        viewerFiles = updated?.let { photoFiles(it) } ?: emptyList()
-        if (viewerFiles.isEmpty()) {
-            hidePhotoViewer()
-            toast("Đã xoá ảnh")
-        } else {
-            showViewerAt(viewerIndex)
-            toast("Đã xoá ảnh")
-        }
     }
 
     private fun hidePhotoViewer() {
@@ -1922,6 +1885,7 @@ class MainActivity : AppCompatActivity() {
         rowPlace.visibility = View.VISIBLE
         rowTrack.visibility = View.VISIBLE
         btnEdit.visibility = View.VISIBLE
+        btnDelPlace.visibility = View.VISIBLE
         btnDirections.visibility = View.VISIBLE
         updateTrackButton()
         val marked = db.isMarked(p.phone, today())
@@ -2811,6 +2775,7 @@ class MainActivity : AppCompatActivity() {
         rowPlace.visibility = View.GONE
         rowTrack.visibility = View.GONE
         btnEdit.visibility = View.GONE
+        btnDelPlace.visibility = View.GONE
         btnDirections.visibility = View.GONE
         btnDeliver.visibility = View.GONE
         photoBox.visibility = View.GONE
