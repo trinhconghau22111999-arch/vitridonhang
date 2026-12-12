@@ -112,6 +112,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var etPhone: EditText
     private lateinit var tvInfo: TextView
     private lateinit var rowPlace: LinearLayout
+    private lateinit var rowOrder: LinearLayout
     private lateinit var infoRow: LinearLayout
     private lateinit var btnZoom: Button
     private lateinit var topPanel: View
@@ -670,14 +671,27 @@ class MainActivity : AppCompatActivity() {
         rowPlace.addView(btn("Gọi", 1f) { callSelected() })
         rowPlace.addView(btn("💬 Nhắn tin", 1f) { smsSelected() })
         rowPlace.addView(btn("📝 Nội dung", 1f) { startActivity(Intent(this, NoteActivity::class.java)) })
-        btnTrackList = btn("📋 Mã (0)", 1f) { showTrackingList() }
         bottom.addView(rowPlace)
+
+        // Hàng mã đơn (hiện/ẩn bằng thanh gạt trong Cài đặt): Quét mã | Mã (n) | Tìm bằng mã
+        rowOrder = LinearLayout(this)
+        rowOrder.orientation = LinearLayout.HORIZONTAL
+        btnTrackScan = btn("📦 Quét mã đơn", 1f) {
+            if (selected == null) toast(needPlaceMsg) else startTracking()
+        }
+        btnTrackList = btn("📋 Mã (0)", 1f) {
+            if (selected == null) toast(needPlaceMsg) else showTrackingList()
+        }
+        rowOrder.addView(btnTrackScan)
+        rowOrder.addView(btnTrackList)
+        rowOrder.addView(btn("▦ Tìm bằng mã", 1f) { launchFindScan() })
+        bottom.addView(rowOrder)
+        applyOrderFeatures()
 
         // Hàng hai: Quét mã | Đã giao
         rowTrack = LinearLayout(this)
         rowTrack.orientation = LinearLayout.HORIZONTAL
         rowTrack.visibility = View.GONE
-        btnTrackScan = btn("📦 Quét mã", 1f) { startTracking() }
         btnDeliver = btn("✔ Đã giao", 1f) { deliverSelected() }
         btnDeliver.visibility = View.GONE
         rowTrack.addView(btnDeliver)
@@ -1402,58 +1416,46 @@ class MainActivity : AppCompatActivity() {
     private fun orderFeaturesOn(): Boolean =
         getSharedPreferences("settings", MODE_PRIVATE).getBoolean("order_features", true)
 
-    /** Cài đặt (bánh răng): cập nhật app + thanh gạt bật/tắt các chức năng mã đơn. */
+    /** Cài đặt (bánh răng): cập nhật app + thanh gạt hiện/ẩn các nút mã đơn ở trang chính. */
     private fun showSettings() {
         val box = LinearLayout(this)
         box.orientation = LinearLayout.VERTICAL
         box.setPadding(dp(20), dp(8), dp(20), dp(8))
         var dlg: AlertDialog? = null
-        fun row(text: String, enabled: Boolean, action: () -> Unit): TextView {
-            val tv = TextView(this)
-            tv.text = text
-            tv.textSize = 16f
-            tv.setPadding(0, dp(12), 0, dp(12))
-            tv.alpha = if (enabled) 1f else 0.4f
-            tv.setOnClickListener {
-                if (!enabled) { toast("Hãy bật thanh gạt chức năng mã đơn trước"); return@setOnClickListener }
-                dlg?.dismiss()
-                action()
-            }
-            return tv
-        }
-        val on = orderFeaturesOn()
+        val upd = TextView(this)
+        upd.text = "⬆ Cập nhật ứng dụng"
+        upd.textSize = 16f
+        upd.setPadding(0, dp(12), 0, dp(12))
+        upd.setOnClickListener { dlg?.dismiss(); checkUpdate() }
+        box.addView(upd)
         val sw = android.widget.Switch(this)
         sw.text = "Chức năng mã đơn"
         sw.textSize = 16f
-        sw.isChecked = on
+        sw.isChecked = orderFeaturesOn()
         sw.setPadding(0, dp(8), 0, 0)
         sw.setOnCheckedChangeListener { _, checked ->
             getSharedPreferences("settings", MODE_PRIVATE).edit().putBoolean("order_features", checked).apply()
-            dlg?.dismiss()
-            showSettings()
+            applyOrderFeatures()
         }
-        box.addView(row("⬆ Cập nhật ứng dụng", true) { checkUpdate() })
         box.addView(sw)
-        val needPlace = "Hãy chọn một địa điểm trước (nhập số hoặc bấm trên bản đồ)"
-        val header = TextView(this)
-        header.text = "Liên kết mã đơn và hình ảnh đơn hàng vào địa điểm (trong ngày)"
-        header.textSize = 11f
-        header.setTextColor(Color.GRAY)
-        header.alpha = if (on) 1f else 0.4f
-        header.setPadding(0, 0, 0, dp(2))
-        box.addView(header)
-        box.addView(row("📦 Quét mã đơn", on) {
-            if (selected == null) toast(needPlace) else startTracking()
-        })
-        box.addView(row("📋 Danh sách mã đơn", on) {
-            if (selected == null) toast(needPlace) else showTrackingList()
-        })
-        box.addView(row("▦ Tìm vị trí bằng quét mã đơn", on) { launchFindScan() })
+        val cap = TextView(this)
+        cap.text = "Liên kết mã đơn và hình ảnh đơn hàng vào địa điểm (trong ngày): bật để hiện các nút Quét mã, Danh sách mã, Tìm bằng mã ở trang chính; tắt để ẩn."
+        cap.textSize = 11f
+        cap.setTextColor(Color.GRAY)
+        cap.setPadding(0, 0, 0, dp(2))
+        box.addView(cap)
         dlg = AlertDialog.Builder(this)
             .setTitle("Cài đặt")
             .setView(box)
             .setNegativeButton("Đóng", null)
             .show()
+    }
+
+    private val needPlaceMsg = "Hãy chọn một địa điểm trước (nhập số hoặc bấm trên bản đồ)"
+
+    /** Hiện/ẩn hàng nút mã đơn ở trang chính theo thanh gạt trong Cài đặt. */
+    private fun applyOrderFeatures() {
+        rowOrder.visibility = if (orderFeaturesOn()) View.VISIBLE else View.GONE
     }
 
     private fun startTracking() {
