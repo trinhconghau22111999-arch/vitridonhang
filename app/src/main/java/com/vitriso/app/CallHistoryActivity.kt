@@ -73,11 +73,10 @@ class CallHistoryActivity : AppCompatActivity() {
         root.setPadding(dp(14), dp(36), dp(14), dp(8))
 
         // Nút quay lại tròn ở góc trái
-        val back = TextView(this)
-        back.text = "←"
-        back.textSize = 24f
-        back.gravity = Gravity.CENTER
-        back.setTextColor(Color.BLACK)
+        // Dùng hình vẽ mũi tên thay cho ký tự "←" (một số máy thiếu glyph nên hiện thành "IJ")
+        val back = android.widget.ImageView(this)
+        back.setImageResource(R.drawable.ic_back_arrow)
+        back.scaleType = android.widget.ImageView.ScaleType.CENTER
         val bb = GradientDrawable()
         bb.shape = GradientDrawable.OVAL
         bb.setColor(Color.WHITE)
