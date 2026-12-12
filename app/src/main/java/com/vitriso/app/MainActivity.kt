@@ -1777,7 +1777,7 @@ class MainActivity : AppCompatActivity() {
         box.orientation = LinearLayout.VERTICAL
         box.setPadding(dp(20), dp(8), dp(20), dp(8))
         val hint = TextView(this)
-        hint.text = "Nhập cùng một Mã đồng bộ trên các app muốn kết nối. Firebase chỉ giúp các app tìm thấy nhau; dữ liệu trao đổi trực tiếp qua cùng Wi-Fi. Thêm vị trí ở app này thì app kia cũng có; xóa ở app nào chỉ xóa ở app đó. Chạy nền, không cần mở app."
+        hint.text = if (sync.isMain) "Máy chính: nhập cùng Mã đồng bộ với các máy phụ (vitridonhang2, cùng Wi-Fi). Máy phụ tự gửi vị trí sang đây, chạy nền; xóa ở máy nào chỉ xóa ở máy đó." else "Máy phụ: nhập cùng Mã đồng bộ với máy chính (vitridonhang, cùng Wi-Fi). Vị trí lưu ở đây tự gửi sang máy chính, chạy nền, không cần mở app."
         hint.textSize = 12f
         hint.setTextColor(Color.GRAY)
         box.addView(hint)

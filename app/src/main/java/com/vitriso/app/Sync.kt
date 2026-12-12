@@ -28,15 +28,15 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Đồng bộ vị trí đã lưu (số, tên, tọa độ, ảnh) giữa các app dùng chung "Mã đồng bộ".
+ * Đồng bộ MỘT CHIỀU: các máy phụ (vitridonhang2) gửi vị trí đã lưu (số, tên, tọa độ, ảnh) sang
+ * máy chính (vitridonhang) dùng chung "Mã đồng bộ". Máy chính KHÔNG gửi gì sang máy phụ.
  *
- *  - Firebase Firestore chỉ làm CẦU NỐI TÌM NHAU: mỗi app ghi "tôi đang ở IP:cổng này"
- *    vào rooms/<mã băm>/peers/<id>, rồi đọc danh sách các app khác cùng mã.
- *    Không có vị trí / ảnh nào được đưa lên Firebase.
- *  - Khi thấy app khác cùng Wi-Fi (cùng dải IP) thì nối thẳng TCP qua Wi-Fi để trao đổi dữ liệu.
- *    (Ngoài ra vẫn dò bằng UDP broadcast để tìm nhau cả khi không có internet.)
- *  - THÊM / SỬA ở app này thì app kia nhận theo (bản ghi sửa sau cùng thắng).
- *  - XÓA chỉ xóa ở app đang xóa, KHÔNG xóa app kia; app đã xóa sẽ không nhận lại bản cũ.
+ *  - Firebase Firestore chỉ làm CẦU NỐI TÌM NHAU: máy chính ghi "tôi ở IP:cổng này" vào
+ *    rooms/<mã băm>/peers/<id>; máy phụ đọc ra rồi nối thẳng TCP qua cùng Wi-Fi để gửi dữ liệu.
+ *    Không có vị trí / ảnh nào được đưa lên Firebase. (Máy chính còn phát UDP để máy phụ tìm
+ *    thấy cả khi không có internet.)
+ *  - Máy phụ thêm / sửa vị trí thì máy chính nhận theo (bản sửa sau cùng thắng).
+ *  - XÓA chỉ xóa ở máy đang xóa, không lan sang máy khác.
  *  - Chạy trong SyncService (dịch vụ nền) nên không cần mở app.
  */
 class Sync(private val ctx: Context, private val db: Db) {
@@ -47,7 +47,7 @@ class Sync(private val ctx: Context, private val db: Db) {
         private const val BASE = "https://firestore.googleapis.com/v1/projects/$PROJECT/databases/(default)/documents"
         private const val UDP_PORT = 45873
         private const val TCP_PORT = 45874
-        private const val PROTO = "VITRISYNC1"
+        private const val PROTO = "VITRISYNC2"
         private const val REGISTRY_EVERY = 30_000L
         private val SAFE_NAME = Regex("[A-Za-z0-9._-]+")
     }
@@ -70,6 +70,7 @@ class Sync(private val ctx: Context, private val db: Db) {
 
     /** vitridonhang (com.vitriso.app) là máy CHÍNH, nối được nhiều máy phụ; vitridonhang2 là máy PHỤ, chỉ nối với máy chính. */
     private val role: String = if (ctx.packageName == "com.vitriso.app") "main" else "sub"
+    val isMain: Boolean get() = role == "main"
     private val photosDir = File(ctx.filesDir, "photos").also { it.mkdirs() }
 
     /** Mã riêng của bản cài này, giữ nguyên qua các lần mở app (để danh sách Firebase không bị rác). */
@@ -80,8 +81,11 @@ class Sync(private val ctx: Context, private val db: Db) {
     /** Gọi trên luồng chính khi dữ liệu máy này vừa được đồng bộ thay đổi. */
     @Volatile var onChanged: (() -> Unit)? = null
 
-    @Volatile private var cloudStatus = "chưa chạy"
-    @Volatile private var lanStatus = "chưa chạy"
+    @Volatile private var cloudError = ""
+    @Volatile private var lanError = ""
+    @Volatile private var lastRecvAt = 0L
+    @Volatile private var lastRecvCount = 0
+    private val subSeen = ConcurrentHashMap<String, Long>()
 
     var code: String
         get() = prefs.getString("code", "") ?: ""
@@ -89,11 +93,28 @@ class Sync(private val ctx: Context, private val db: Db) {
             prefs.edit().putString("code", v.trim()).apply()
             lastRegistry = 0
             peers.clear()
+            subSeen.clear()
         }
 
     fun enabled() = code.isNotEmpty()
 
-    fun statusText(): String = (if (role == "main") "Vai trò: MÁY CHÍNH (nối nhiều máy phụ)\n" else "Vai trò: máy phụ (nối với máy chính)\n") + "Tìm nhau qua Firebase: $cloudStatus\nTrao đổi qua Wi-Fi: $lanStatus"
+    fun statusText(): String {
+        if (!isMain) return "Đồng bộ chạy nền, tự gửi vị trí sang máy chính."
+        val now = System.currentTimeMillis()
+        val n = subSeen.values.count { now - it < 90_000 }
+        val total = prefs.getInt("recv", 0)
+        var t = "Đang kết nối với $n máy phụ
+Đã nhận $total vị trí từ máy phụ"
+        if (lastRecvAt > 0) {
+            val hm = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date(lastRecvAt))
+            t += " (gần nhất +$lastRecvCount lúc $hm)"
+        }
+        if (cloudError.isNotEmpty()) t += "
+Firebase: $cloudError"
+        if (lanError.isNotEmpty()) t += "
+Wi-Fi: $lanError"
+        return t
+    }
 
     private fun sha(s: String) =
         MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
@@ -163,10 +184,13 @@ class Sync(private val ctx: Context, private val db: Db) {
             lastIp = ip
             pool.execute { registry() }
         }
-        announce()
-        for ((id, p) in peers) {
-            if (now - p.seenAt > 15 * 60_000L) { peers.remove(id); continue }
-            maybeSync(id, p)
+        if (isMain) {
+            announce()
+        } else {
+            for ((id, p) in peers) {
+                if (now - p.seenAt > 15 * 60_000L) { peers.remove(id); continue }
+                maybeSync(id, p)
+            }
         }
     }
 
@@ -192,8 +216,8 @@ class Sync(private val ctx: Context, private val db: Db) {
     }
 
     /** Trộn vị trí nhận được vào máy (bỏ qua mọi lệnh xóa từ máy khác). Trả true nếu máy có thay đổi. */
-    private fun merge(o: JSONObject): Boolean {
-        var changed = false
+    private fun merge(o: JSONObject): Int {
+        var changed = 0
         synchronized(lock) {
             val pa = o.optJSONArray("places")
             if (pa != null) for (i in 0 until pa.length()) {
@@ -206,7 +230,7 @@ class Sync(private val ctx: Context, private val db: Db) {
                     phone, j.optString("name").ifBlank { phone }, lat, lng,
                     j.optString("photo").ifBlank { null }, j.optLong("updated", 0)
                 )
-                if (db.applyRemotePlace(sp)) changed = true
+                if (db.applyRemotePlace(sp)) changed++
             }
         }
         return changed
@@ -322,53 +346,49 @@ class Sync(private val ctx: Context, private val db: Db) {
         }
     }
 
-    /** Báo "tôi ở IP:cổng này" lên Firebase, đọc danh sách app khác, app nào cùng Wi-Fi thì nối thẳng. */
+    /**
+     * Máy chính: báo "tôi ở IP:cổng này" lên Firebase.
+     * Máy phụ: đọc danh sách, máy chính nào cùng Wi-Fi thì nối thẳng để gửi dữ liệu.
+     */
     private fun registry() {
         if (!running || !registryBusy.compareAndSet(false, true)) return
         try {
             val now = System.currentTimeMillis()
             val me = localNet()
-            val port = server?.localPort ?: 0
-            if (me != null && port > 0) {
-                val f = JSONObject()
-                f.put("ip", JSONObject().put("stringValue", me.ip))
-                f.put("port", JSONObject().put("integerValue", port.toString()))
-                f.put("seen", JSONObject().put("integerValue", now.toString()))
-                f.put("app", JSONObject().put("stringValue", ctx.packageName))
-                f.put("role", JSONObject().put("stringValue", role))
-                val w = JSONObject().put("update", JSONObject().put("name", docName("peers/$myId")).put("fields", f))
-                commit(JSONArray().put(w))
-            }
-            var others = 0
-            var near = 0
-            val stale = JSONArray()
-            for (d in listDocs("peers")) {
-                val id = lastSegment(d.optString("name"))
-                if (id == myId) continue
-                val upd = updateTimeMs(d.optString("updateTime"))
-                if (upd > 0 && now - upd > 7 * 24 * 3600_000L) {
-                    stale.put(JSONObject().put("delete", d.optString("name")))
-                    continue
+            if (isMain) {
+                val port = server?.localPort ?: 0
+                if (me != null && port > 0) {
+                    val f = JSONObject()
+                    f.put("ip", JSONObject().put("stringValue", me.ip))
+                    f.put("port", JSONObject().put("integerValue", port.toString()))
+                    f.put("seen", JSONObject().put("integerValue", now.toString()))
+                    f.put("app", JSONObject().put("stringValue", ctx.packageName))
+                    f.put("role", JSONObject().put("stringValue", "main"))
+                    val w = JSONObject().put("update", JSONObject().put("name", docName("peers/$myId")).put("fields", f))
+                    commit(JSONArray().put(w))
                 }
-                others++
-                val f = d.optJSONObject("fields") ?: continue
-                val pip = fStr(f, "ip") ?: continue
-                val pport = fLong(f, "port").toInt()
-                if (pport <= 0 || me == null || !sameSubnet(me, pip)) continue
-                val prole = fStr(f, "role") ?: "sub"
-                if (role != "main" && prole != "main") continue
-                near++
-                consider(id, pip, pport, prole)
+            } else {
+                val stale = JSONArray()
+                for (d in listDocs("peers")) {
+                    val id = lastSegment(d.optString("name"))
+                    val upd = updateTimeMs(d.optString("updateTime"))
+                    if (upd > 0 && now - upd > 7 * 24 * 3600_000L) {
+                        stale.put(JSONObject().put("delete", d.optString("name")))
+                        continue
+                    }
+                    val f = d.optJSONObject("fields") ?: continue
+                    if (fStr(f, "role") != "main") continue
+                    val pip = fStr(f, "ip") ?: continue
+                    val pport = fLong(f, "port").toInt()
+                    if (pport <= 0 || me == null || !sameSubnet(me, pip)) continue
+                    consider(id, pip, pport, "main")
+                }
+                if (stale.length() > 0) try { commit(stale) } catch (_: Exception) {}
             }
-            if (stale.length() > 0) try { commit(stale) } catch (_: Exception) {}
-            val t = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())
-            cloudStatus = when {
-                me == null -> "đã kết nối lúc $t nhưng máy chưa vào Wi-Fi"
-                else -> "đã báo lúc $t (${me.ip}), thấy $others máy khác, $near máy cùng Wi-Fi"
-            }
+            cloudError = ""
         } catch (e: Exception) {
             val m = e.message ?: e.javaClass.simpleName
-            cloudStatus = when {
+            cloudError = when {
                 m.contains("HTTP 403") -> "bị chặn (403): kiểm tra Quy tắc (Rules) của Firestore"
                 m.contains("HTTP 404") || m.contains("NOT_FOUND") -> "chưa tạo Firestore Database trong Firebase"
                 m.contains("Unable to resolve") || m.contains("timed out") || m.contains("Failed to connect") -> "không có internet (vẫn dò trong Wi-Fi được)"
@@ -384,8 +404,8 @@ class Sync(private val ctx: Context, private val db: Db) {
     /** Có máy khác (từ Firebase hoặc UDP) -> ghi nhớ rồi đồng bộ nếu cần. */
     private fun consider(id: String, ip: String, port: Int, peerRole: String) {
         if (id == myId) return
-        // Máy phụ không nối với máy phụ khác: mọi thứ đi qua máy chính
-        if (role != "main" && peerRole != "main") return
+        // Chỉ máy phụ chủ động nối, và chỉ nối với máy chính; máy chính không nối ra ngoài
+        if (isMain || peerRole != "main") return
         val p = peers.getOrPut(id) { Peer(ip, port) }
         if (p.ip != ip || p.port != port) {
             p.ip = ip
@@ -402,7 +422,7 @@ class Sync(private val ctx: Context, private val db: Db) {
         if (now - p.lastTry < 3_000) return
         if (p.fails > 0 && now - p.lastTry < minOf(300_000L, 5_000L shl minOf(p.fails, 6))) return
         val changed = p.stamp != db.syncStamp()
-        val due = myId < id && now - p.lastTry > 60_000
+        val due = now - p.lastTry > 30_000 // định kỳ để máy chính biết máy phụ còn kết nối
         if (!changed && !due) return
         if (!p.busy.compareAndSet(false, true)) return
         p.lastTry = now
@@ -416,7 +436,7 @@ class Sync(private val ctx: Context, private val db: Db) {
     }
 
     private fun startLan() {
-        try {
+        if (isMain) try {
             val srv = ServerSocket()
             srv.reuseAddress = true
             try {
@@ -435,7 +455,7 @@ class Sync(private val ctx: Context, private val db: Db) {
                 }
             }
         } catch (e: Exception) {
-            lanStatus = "không mở được cổng: ${e.message}"
+            lanError = "không mở được cổng: ${e.message}"
             return
         }
         try {
@@ -444,7 +464,6 @@ class Sync(private val ctx: Context, private val db: Db) {
             sock.broadcast = true
             sock.bind(InetSocketAddress(UDP_PORT))
             udp = sock
-            lanStatus = "đang chờ / tìm máy khác trong mạng…"
             pool.execute {
                 val buf = ByteArray(512)
                 while (running && !sock.isClosed) {
@@ -457,7 +476,7 @@ class Sync(private val ctx: Context, private val db: Db) {
                 }
             }
         } catch (e: Exception) {
-            lanStatus = "không nghe được UDP (vẫn nối được qua Firebase): ${e.message}"
+            lanError = "không nghe được UDP (vẫn nối được qua Firebase): ${e.message}"
         }
     }
 
@@ -473,6 +492,7 @@ class Sync(private val ctx: Context, private val db: Db) {
     }
 
     private fun announce() {
+        if (!isMain) return
         val sock = udp ?: return
         val port = server?.localPort ?: return
         val data = "$PROTO|${lanHash()}|$myId|$port|$role".toByteArray()
@@ -554,12 +574,7 @@ class Sync(private val ctx: Context, private val db: Db) {
         return got
     }
 
-    private fun lanDone(peer: String, changed: Boolean) {
-        val t = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())
-        lanStatus = "đã đồng bộ với máy $peer lúc $t"
-        if (changed) notifyChanged()
-    }
-
+    /** Máy phụ -> máy chính: gửi vị trí + ảnh; máy chính không gửi lại gì. */
     private fun syncWithPeer(p: Peer) {
         try {
             Socket().use { s ->
@@ -569,24 +584,24 @@ class Sync(private val ctx: Context, private val db: Db) {
                 val inp = DataInputStream(s.getInputStream().buffered())
                 out.writeUTF(PROTO)
                 out.writeUTF(lanHash())
+                out.writeUTF(myId)
                 writeBig(out, snapshot().toString())
                 out.flush()
                 if (inp.readUTF() != "OK") throw RuntimeException("mã đồng bộ không khớp")
-                var changed = merge(JSONObject(readBig(inp)))
+                readBig(inp) // máy chính không gửi dữ liệu, bỏ qua
                 val needB = readList(inp)
-                writeList(out, missingPhotos())
+                writeList(out, emptyList())
                 sendFiles(out, needB)
-                if (receiveFiles(inp) > 0) changed = true
+                receiveFiles(inp)
                 p.stamp = db.syncStamp()
                 p.fails = 0
-                lanDone(p.ip, changed)
             }
         } catch (e: Exception) {
             p.fails++
-            lanStatus = "lỗi với máy ${p.ip}: ${e.message}"
         }
     }
 
+    /** Máy chính nhận dữ liệu từ máy phụ. Máy phụ không nhận kết nối nào (không mở cổng). */
     private fun handleIncoming(s: Socket) {
         try {
             s.use {
@@ -598,18 +613,25 @@ class Sync(private val ctx: Context, private val db: Db) {
                     out.flush()
                     return
                 }
-                var changed = merge(JSONObject(readBig(inp)))
+                val subId = inp.readUTF()
+                val n = merge(JSONObject(readBig(inp)))
+                subSeen[subId] = System.currentTimeMillis()
                 out.writeUTF("OK")
-                writeBig(out, snapshot().toString())
+                writeBig(out, "{\"places\":[],\"deleted\":[]}")
                 writeList(out, missingPhotos())
                 out.flush()
-                val needA = readList(inp)
-                if (receiveFiles(inp) > 0) changed = true
-                sendFiles(out, needA)
-                lanDone(s.inetAddress.hostAddress ?: "?", changed)
+                readList(inp)
+                val photos = receiveFiles(inp)
+                sendFiles(out, emptyList())
+                if (n > 0) {
+                    prefs.edit().putInt("recv", prefs.getInt("recv", 0) + n).apply()
+                    lastRecvAt = System.currentTimeMillis()
+                    lastRecvCount = n
+                }
+                if (n > 0 || photos > 0) notifyChanged()
             }
         } catch (e: Exception) {
-            lanStatus = "lỗi khi nhận từ máy khác: ${e.message}"
+            lanError = "lỗi khi nhận từ máy phụ: ${e.message}"
         }
     }
 }
