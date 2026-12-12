@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
+import android.provider.ContactsContract
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -25,6 +26,8 @@ import androidx.core.content.ContextCompat
 class DialerActivity : AppCompatActivity() {
 
     private lateinit var tvNumber: TextView
+    private lateinit var tvName: TextView
+    private var askedContacts = false
     private val sb = StringBuilder()
     private var pendingNumber: String? = null
     private var pendingHandle: PhoneAccountHandle? = null
@@ -33,7 +36,13 @@ class DialerActivity : AppCompatActivity() {
     private val simBtns = ArrayList<Button>()
 
     private val phonePermLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { loadSimButtons(false) }
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+            loadSimButtons(false)
+            askContactsPermission()
+        }
+
+    private val contactsPermLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { show() }
 
     private val permLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
@@ -78,6 +87,19 @@ class DialerActivity : AppCompatActivity() {
         root.orientation = LinearLayout.VERTICAL
         root.setBackgroundColor(Color.WHITE)
         root.setPadding(dp(12), dp(40), dp(12), dp(16))
+
+        // Tên đã lưu trong danh bạ (nếu số này có trong danh bạ)
+        tvName = TextView(this)
+        tvName.textSize = 22f
+        tvName.gravity = Gravity.CENTER
+        tvName.setTextColor(Color.parseColor("#2E7D32"))
+        tvName.setTypeface(tvName.typeface, android.graphics.Typeface.BOLD)
+        tvName.maxLines = 1
+        tvName.ellipsize = android.text.TextUtils.TruncateAt.END
+        root.addView(
+            tvName,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40))
+        )
 
         tvNumber = TextView(this)
         tvNumber.textSize = 34f
@@ -159,6 +181,10 @@ class DialerActivity : AppCompatActivity() {
 
         setContentView(root)
         loadSimButtons()
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE) ==
+            PackageManager.PERMISSION_GRANTED
+        ) askContactsPermission()
+        show()
 
         val d = intent?.data
         if (d?.scheme == "tel") {
@@ -184,6 +210,34 @@ class DialerActivity : AppCompatActivity() {
 
     private fun show() {
         tvNumber.text = sb.toString()
+        tvName.text = contactName(sb.toString()) ?: ""
+    }
+
+    /** Xin quyền đọc danh bạ một lần để hiện tên người đã lưu số này. */
+    private fun askContactsPermission() {
+        if (askedContacts) return
+        askedContacts = true
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) contactsPermLauncher.launch(Manifest.permission.READ_CONTACTS)
+    }
+
+    /** Tên trong danh bạ của số đang nhập, null nếu chưa lưu hoặc chưa có quyền. */
+    private fun contactName(number: String): String? {
+        if (number.length < 3) return null
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) return null
+        return try {
+            val uri = Uri.withAppendedPath(
+                ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number)
+            )
+            contentResolver.query(
+                uri, arrayOf(ContactsContract.PhoneLookup.DISPLAY_NAME), null, null, null
+            )?.use { c -> if (c.moveToFirst()) c.getString(0)?.takeIf { it.isNotBlank() } else null }
+        } catch (e: Exception) {
+            null
+        }
     }
 
     private fun startCall(h: PhoneAccountHandle? = null) {
