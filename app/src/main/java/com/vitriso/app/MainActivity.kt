@@ -193,6 +193,25 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // Lưu số + tên vào danh bạ máy sau khi lưu/sửa tên vị trí (cần quyền danh bạ)
+    private var pendingContact: Pair<String, String>? = null
+    private val contactsPermLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
+            val pc = pendingContact
+            pendingContact = null
+            if (pc != null && res.values.all { it }) saveToContacts(pc.first, pc.second)
+        }
+
+    private fun saveToContacts(name: String, phone: String) {
+        val need = arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS)
+        if (need.any { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }) {
+            pendingContact = name to phone
+            contactsPermLauncher.launch(need)
+            return
+        }
+        if (ContactSaver.saveIfMissing(this, name, phone)) toast("Đã lưu $name vào danh bạ")
+    }
+
     private val scanLauncher = registerForActivityResult(ScanContract()) { result ->
         val code = result.contents
         if (code != null) onScanned(code)
@@ -1751,6 +1770,7 @@ class MainActivity : AppCompatActivity() {
                 val photo = if (file.exists()) file.name else null
                 val p = Place(phone, name, loc.latitude, loc.longitude, photo)
                 if (db.insertPlace(p)) {
+                    saveToContacts(name, phone)
                     db.markVisit(phone, today())
                     invalidateRoute()
                     showPlace(p)
@@ -2024,6 +2044,7 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton("Lưu") { _, _ ->
                 val name = et.text.toString().trim().ifEmpty { p.phone }
                 db.updateName(p.phone, name)
+                saveToContacts(name, p.phone)
                 val np = p.copy(name = name)
                 selected = np
                 routeOrder = routeOrder?.map { if (it.phone == p.phone) np else it }
