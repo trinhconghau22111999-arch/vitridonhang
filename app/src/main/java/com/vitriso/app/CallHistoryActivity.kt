@@ -37,6 +37,7 @@ class CallHistoryActivity : AppCompatActivity() {
     }
 
     private lateinit var list: LinearLayout
+    private var recs: List<CallRecIndex.Rec> = emptyList()
     private var number: String? = null
 
     private val permLauncher =
@@ -131,6 +132,7 @@ class CallHistoryActivity : AppCompatActivity() {
                 runOnUiThread { showMessage("Không đọc được nhật ký cuộc gọi") }
                 return@Thread
             }
+            recs = CallRecIndex.all(this)
             runOnUiThread { render(out) }
         }.start()
     }
@@ -228,6 +230,16 @@ class CallHistoryActivity : AppCompatActivity() {
         }
     }
 
+    /** Bản ghi âm khớp với cuộc gọi này (cùng số, bắt đầu ghi trong lúc cuộc gọi diễn ra). */
+    private fun findRec(e: Entry): CallRecIndex.Rec? {
+        if (e.duration <= 0) return null
+        val norm = Phone.normalize(e.raw) ?: e.raw
+        val lo = e.date - 3000
+        val hi = e.date + 90000 + e.duration * 1000
+        return recs.filter { it.number == norm && it.start in lo..hi }
+            .minByOrNull { Math.abs(it.start - e.date) }
+    }
+
     /** Một dòng nhật ký: giờ, mũi tên + số, loại cuộc gọi bên phải. */
     private fun logRow(e: Entry, detail: Boolean): View {
         val row = LinearLayout(this)
@@ -250,12 +262,35 @@ class CallHistoryActivity : AppCompatActivity() {
         )
         left.addView(tn)
         row.addView(left, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val rec = findRec(e)
+        if (rec != null) {
+            val b = TextView(this)
+            b.text = "Nghe ghi âm"
+            b.textSize = 13f
+            b.setTextColor(Color.parseColor("#1A6BFF"))
+            b.gravity = Gravity.CENTER
+            b.setPadding(dp(10), dp(6), dp(10), dp(6))
+            val bg = GradientDrawable()
+            bg.setStroke(dp(1), Color.parseColor("#1A6BFF"))
+            bg.cornerRadius = dp(16).toFloat()
+            b.background = bg
+            b.setOnClickListener {
+                RecordPlayer.show(
+                    this, rec.loc,
+                    "Ghi âm " + SimpleDateFormat("HH:mm dd/MM", Locale.US).format(Date(e.date))
+                )
+            }
+            val blp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            blp.gravity = Gravity.CENTER_VERTICAL
+            blp.marginEnd = dp(8)
+            row.addView(b, blp)
+        }
         val right = TextView(this)
         right.text = typeLabel(e)
         right.textSize = 14f
         right.gravity = Gravity.END
         right.setTextColor(Color.GRAY)
-        row.addView(right, LinearLayout.LayoutParams(dp(150), ViewGroup.LayoutParams.WRAP_CONTENT))
+        row.addView(right, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         if (!detail) {
             row.setOnClickListener {
                 val norm = Phone.normalize(e.raw)

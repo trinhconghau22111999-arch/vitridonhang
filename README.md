@@ -67,3 +67,4 @@ Không đổi keystore và ID này, nếu không APK mới sẽ không cài đè
 - Máy không hỗ trợ: app không ghi và ẩn nút ghi âm.
 - Cần cấp quyền **Micro** (app xin khi đặt làm app gọi mặc định, hoặc lần đầu mở màn hình cuộc gọi).
 - File lưu ở **Nhạc/CallRecords** (Android 10+), tên `GoiDien_<số>_<ngày_giờ>.m4a`.
+- Trong **Lịch sử cuộc gọi**, cuộc gọi nào có ghi âm sẽ hiện nút **Nghe ghi âm** ở giữa dòng; bấm để nghe lại (phát / tạm dừng / tua).

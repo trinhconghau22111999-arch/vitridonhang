@@ -22,6 +22,8 @@ class CallRecorder(private val ctx: Context) {
     private var pfd: ParcelFileDescriptor? = null
     private var uri: Uri? = null
     private var file: File? = null
+    private var startMs = 0L
+    private var recNumber = ""
 
     val isRecording: Boolean get() = mr != null
 
@@ -48,6 +50,8 @@ class CallRecorder(private val ctx: Context) {
             r.prepare()
             r.start()
             mr = r
+            startMs = System.currentTimeMillis()
+            recNumber = number
             return true
         } catch (e: Exception) {
             try { r?.release() } catch (_: Exception) {}
@@ -106,8 +110,42 @@ class CallRecorder(private val ctx: Context) {
                 v.put(MediaStore.Audio.Media.IS_PENDING, 0)
                 ctx.contentResolver.update(u, v, null, null)
             } catch (_: Exception) {}
+            CallRecIndex.add(ctx, startMs, System.currentTimeMillis(), recNumber, u.toString())
             return "Nhạc/CallRecords"
         }
+        if (f != null) CallRecIndex.add(ctx, startMs, System.currentTimeMillis(), recNumber, f.absolutePath)
         return f?.absolutePath
+    }
+}
+
+/** Danh sách bản ghi âm (số, thời điểm, nơi lưu) để trang lịch sử cuộc gọi nối với từng cuộc gọi. */
+object CallRecIndex {
+    class Rec(val start: Long, val end: Long, val number: String, val loc: String)
+
+    private const val PREFS = "callrec"
+    private const val KEY = "index"
+
+    @Synchronized
+    fun add(ctx: Context, start: Long, end: Long, number: String, loc: String) {
+        val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val norm = Phone.normalize(number) ?: number
+        val lines = ArrayList<String>((p.getString(KEY, "") ?: "").split("\n").filter { it.isNotBlank() })
+        lines.add("$start\t$end\t$norm\t$loc")
+        while (lines.size > 1000) lines.removeAt(0)
+        p.edit().putString(KEY, lines.joinToString("\n")).apply()
+    }
+
+    @Synchronized
+    fun all(ctx: Context): List<Rec> {
+        val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val out = ArrayList<Rec>()
+        for (l in (p.getString(KEY, "") ?: "").split("\n")) {
+            val f = l.split("\t")
+            if (f.size < 4) continue
+            val a = f[0].toLongOrNull() ?: continue
+            val b = f[1].toLongOrNull() ?: continue
+            out.add(Rec(a, b, f[2], f[3]))
+        }
+        return out
     }
 }
