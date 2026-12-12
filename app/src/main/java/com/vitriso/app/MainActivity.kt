@@ -97,7 +97,6 @@ class MainActivity : AppCompatActivity() {
             if (TileDownloader.running) uiHandler.postDelayed(this, 1000)
         }
     }
-    private lateinit var btnDeliver: Button
     private lateinit var btnDeliverNext: Button
     private lateinit var tvTitle: TextView
     private lateinit var btnEdit: Button
@@ -106,7 +105,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvPhone: TextView
     private lateinit var btnDirections: Button
     private lateinit var btnUpdate: Button
-    private lateinit var rowTrack: LinearLayout
     private lateinit var btnTrackScan: Button
     private lateinit var btnTrackList: Button
     // Trạng thái một lượt quét mã: lần 1 -> chụp ảnh cục hàng -> lần 2 để xác nhận
@@ -801,13 +799,6 @@ class MainActivity : AppCompatActivity() {
         applyOrderFeatures()
 
         // Hàng hai: Quét mã | Đã giao
-        rowTrack = LinearLayout(this)
-        rowTrack.orientation = LinearLayout.HORIZONTAL
-        rowTrack.visibility = View.GONE
-        btnDeliver = btn("✔ Đã giao", 1f) { deliverSelected() }
-        btnDeliver.visibility = View.GONE
-        rowTrack.addView(btnDeliver)
-        bottom.addView(rowTrack)
 
         // Nút Đã giao nằm ngoài: hiện mỗi khi đã tạo xong chuyến đi (giao điểm đang chọn, không thì điểm kế tiếp)
         btnDeliverNext = btn("✔ Đã giao", 1f) { deliverNext() }
@@ -1720,12 +1711,6 @@ class MainActivity : AppCompatActivity() {
     /** Hiện/ẩn hàng nút mã đơn ở trang chính theo thanh gạt trong Cài đặt. */
     private fun applyOrderFeatures() {
         rowOrder.visibility = if (orderFeaturesOn()) View.VISIBLE else View.GONE
-        if (::btnDeliver.isInitialized) {
-            val p = selected
-            btnDeliver.visibility = if (deliverFeaturesOn() && p != null &&
-                (db.isMarked(p.phone, today()) || db.isDelivered(p.phone, today()))
-            ) View.VISIBLE else View.GONE
-        }
     }
 
     private fun startTracking() {
@@ -2011,14 +1996,9 @@ class MainActivity : AppCompatActivity() {
         dirLine = null
         dirInfo = null
         rowPlace.visibility = View.VISIBLE
-        rowTrack.visibility = View.VISIBLE
         btnEdit.visibility = View.VISIBLE
         btnDirections.visibility = View.VISIBLE
         updateTrackButton()
-        val marked = db.isMarked(p.phone, today())
-        val delivered = db.isDelivered(p.phone, today())
-        btnDeliver.text = if (delivered && !marked) "↩ Chưa giao (đưa lại)" else "✔ Đã giao"
-        btnDeliver.visibility = if (deliverFeaturesOn() && (marked || delivered)) View.VISIBLE else View.GONE
         if (moveMap) zoomToPlace(p)
         updateInfo()
         refreshMap()
@@ -2943,7 +2923,6 @@ class MainActivity : AppCompatActivity() {
                 db.unmarkVisit(p.phone, today())
                 db.markDelivered(p.phone, today(), System.currentTimeMillis())
                 saveOrder(savedPhones().filter { it != p.phone })
-                btnDeliver.visibility = View.GONE
                 routeLine = null
                 routeOrder = null
                 routeLegs = null
@@ -2966,10 +2945,8 @@ class MainActivity : AppCompatActivity() {
         dirLine = null
         dirInfo = null
         rowPlace.visibility = View.GONE
-        rowTrack.visibility = View.GONE
         btnEdit.visibility = View.GONE
         phoneRow.visibility = View.GONE
-        btnDeliver.visibility = View.GONE
         photoBox.visibility = View.GONE
     }
 
