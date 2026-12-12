@@ -180,6 +180,19 @@ class MainActivity : AppCompatActivity() {
         bottomPanel.visibility = vis
         btnFullMap.text = if (fullMap) "Thu nhỏ" else "⛶ Toàn màn hình"
         fitMapAbovePanel()
+        placeFullMapButton()
+    }
+
+    /** Đặt nút Toàn màn hình sát góc trái trên của phần bản đồ nhìn thấy. */
+    private fun placeFullMapButton() {
+        if (!::btnFullMap.isInitialized || !::topPanel.isInitialized) return
+        val lp = btnFullMap.layoutParams as? FrameLayout.LayoutParams ?: return
+        val top = if (topPanel.visibility == View.VISIBLE) topPanel.height else 0
+        if (lp.topMargin != top || lp.leftMargin != 0) {
+            lp.topMargin = top
+            lp.leftMargin = 0
+            btnFullMap.layoutParams = lp
+        }
     }
 
     /** Bản đồ chiếm phần trên, dừng đúng ở mép trên bảng thông tin. */
@@ -836,10 +849,13 @@ class MainActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.TOP or Gravity.START
             ).also {
-                it.topMargin = dp(90)
-                it.leftMargin = dp(10)
+                it.topMargin = 0
+                it.leftMargin = 0
             }
         )
+        // Nút nằm sát góc trái trên của bản đồ (ngay dưới thanh tìm số; khi ẩn thanh thì sát mép trên)
+        topPanel.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> placeFullMapButton() }
+        btnFullMap.post { placeFullMapButton() }
 
         // Ô hiện độ phóng (vd 2,5x). Bấm vào để nhập hoặc chọn mức phóng cố định.
         btnZoom = Button(this)
