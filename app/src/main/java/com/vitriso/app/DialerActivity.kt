@@ -8,7 +8,11 @@ import android.graphics.Color
 import android.net.Uri
 import android.provider.ContactsContract
 import android.os.Bundle
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.view.GestureDetector
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
@@ -107,6 +111,19 @@ class DialerActivity : AppCompatActivity() {
         tvNumber.setTextColor(Color.BLACK)
         tvNumber.hint = "Nhập số"
         tvNumber.text = sb.toString()
+        // Chạm 2 lần vào số để sao chép
+        val copyDetector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: MotionEvent): Boolean = true
+            override fun onDoubleTap(e: MotionEvent): Boolean {
+                val num = sb.toString()
+                if (num.isEmpty()) return true
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("so dien thoai", num))
+                Toast.makeText(this@DialerActivity, "Đã sao chép số $num", Toast.LENGTH_SHORT).show()
+                return true
+            }
+        })
+        tvNumber.setOnTouchListener { _, ev -> copyDetector.onTouchEvent(ev) }
         root.addView(
             tvNumber,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(80))
