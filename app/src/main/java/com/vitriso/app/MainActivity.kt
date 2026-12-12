@@ -516,6 +516,13 @@ class MainActivity : AppCompatActivity() {
             marginEnd = dp(2)
         }
 
+    /** Thu hẹp chiều cao nút (bỏ chiều cao tối thiểu 48dp và đệm trên/dưới của nút mặc định). */
+    private fun compact(b: Button) {
+        b.minHeight = 0
+        b.minimumHeight = 0
+        b.setPadding(b.paddingLeft, 0, b.paddingRight, 0)
+    }
+
     private fun btn(text: String, weight: Float, onClick: () -> Unit): Button {
         val b = Button(this)
         b.text = text
@@ -648,7 +655,8 @@ class MainActivity : AppCompatActivity() {
         tvTitle.setTextColor(Color.parseColor("#2E7D32"))
         nameRow.addView(tvTitle, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         btnEdit = btn("Sửa tên", 1f) { editName() }
-        btnEdit.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        btnEdit.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(34))
+        compact(btnEdit)
         btnEdit.visibility = View.GONE
         nameRow.addView(btnEdit)
         leftCol.addView(nameRow)
@@ -707,8 +715,9 @@ class MainActivity : AppCompatActivity() {
         // Giao xong toàn bộ: đánh dấu tất cả đã giao và xoá luôn chuyến đi
         btnDeliverAll = btn("✔ Đã giao tất cả", 1f) { deliverAll() }
         btnDeliverAll.layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(34)
         )
+        compact(btnDeliverAll)
         btnDeliverAll.visibility = View.GONE
         bottom.addView(btnDeliverAll)
 
