@@ -18,9 +18,9 @@ class ArrowLineOverlay(
 ) : Overlay() {
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
+        color = Color.parseColor("#00B0FF") // xanh da trời
         style = Paint.Style.STROKE
-        strokeWidth = 2f * density
+        strokeWidth = 2.5f * density
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
