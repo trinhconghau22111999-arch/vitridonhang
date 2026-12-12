@@ -167,6 +167,17 @@ class MainActivity : AppCompatActivity() {
     private var saveDlgLng = 0.0
     private var saveDlgName = ""
     private lateinit var bottomPanel: View
+    private lateinit var mapParams: FrameLayout.LayoutParams
+
+    /** Bản đồ chiếm phần trên, dừng đúng ở mép trên bảng thông tin. */
+    private fun fitMapAbovePanel() {
+        if (!::mapParams.isInitialized || !::bottomPanel.isInitialized) return
+        val h = bottomPanel.height
+        if (mapParams.bottomMargin != h) {
+            mapParams.bottomMargin = h
+            map.layoutParams = mapParams
+        }
+    }
 
     private val io = Executors.newSingleThreadExecutor()
     private val markerPlaces = HashMap<Marker, Place>()
@@ -590,12 +601,10 @@ class MainActivity : AppCompatActivity() {
         map.maxZoomLevel = 19.999999 // 100x: ảnh OSM chỉ có đến mức 19 (50x), từ 50x đến 100x phóng to ảnh mức 19; dưới 20.0 nên không xin ảnh mức 20 (không có, sẽ trống)
         map.controller.setZoom(baseZoom)
         map.controller.setCenter(GeoPoint(10.0452, 105.7469))
-        root.addView(
-            map,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
-            )
+        mapParams = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         )
+        root.addView(map, mapParams)
 
         // Thanh tìm số phía trên
         val top = LinearLayout(this)
@@ -728,8 +737,8 @@ class MainActivity : AppCompatActivity() {
         tvInfo.setTextColor(Color.BLACK)
         val sv = ScrollView(this)
         sv.addView(tvInfo)
-        // Khung thông tin cao gần một nửa màn hình để thấy đủ danh sách chuyến đi (dài hơn thì cuộn)
-        val infoH = (resources.displayMetrics.heightPixels * 0.45f).toInt()
+        // Khung thông tin (danh sách chuyến đi cuộn bên trong) để bản đồ được rộng hơn
+        val infoH = (resources.displayMetrics.heightPixels * 0.22f).toInt()
         leftCol.addView(sv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, infoH))
         infoRow = LinearLayout(this)
         infoRow.orientation = LinearLayout.HORIZONTAL
@@ -799,6 +808,7 @@ class MainActivity : AppCompatActivity() {
                 Gravity.BOTTOM
             )
         )
+        bottom.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> fitMapAbovePanel() }
 
         // Ô hiện độ phóng (vd 2,5x). Bấm vào để nhập hoặc chọn mức phóng cố định.
         btnZoom = Button(this)
