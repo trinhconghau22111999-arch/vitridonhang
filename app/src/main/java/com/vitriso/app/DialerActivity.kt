@@ -138,7 +138,7 @@ class DialerActivity : AppCompatActivity() {
         val msgRow = LinearLayout(this)
         msgRow.orientation = LinearLayout.HORIZONTAL
         val sms = Button(this)
-        sms.text = "💬 Nhắn tin"
+        sms.text = "💬 Gửi tin nhắn"
         sms.isAllCaps = false
         sms.setOnClickListener { sendSms() }
         msgRow.addView(sms, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
