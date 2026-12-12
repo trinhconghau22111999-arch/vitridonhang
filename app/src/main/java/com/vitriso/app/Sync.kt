@@ -103,16 +103,13 @@ class Sync(private val ctx: Context, private val db: Db) {
         val now = System.currentTimeMillis()
         val n = subSeen.values.count { now - it < 90_000 }
         val total = prefs.getInt("recv", 0)
-        var t = "Đang kết nối với $n máy phụ
-Đã nhận $total vị trí từ máy phụ"
+        var t = "Đang kết nối với $n máy phụ\nĐã nhận $total vị trí từ máy phụ"
         if (lastRecvAt > 0) {
             val hm = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date(lastRecvAt))
             t += " (gần nhất +$lastRecvCount lúc $hm)"
         }
-        if (cloudError.isNotEmpty()) t += "
-Firebase: $cloudError"
-        if (lanError.isNotEmpty()) t += "
-Wi-Fi: $lanError"
+        if (cloudError.isNotEmpty()) t += "\nFirebase: $cloudError"
+        if (lanError.isNotEmpty()) t += "\nWi-Fi: $lanError"
         return t
     }
 
