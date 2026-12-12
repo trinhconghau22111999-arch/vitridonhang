@@ -37,7 +37,6 @@ class ContinuousScanActivity : AppCompatActivity() {
     }
 
     private var single = false
-    }
 
     private var photoPath: String? = null
     private var title = ""
