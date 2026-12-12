@@ -336,6 +336,7 @@ class MainActivity : AppCompatActivity() {
         // Đang dở trang "số chưa lưu" thì mở lại
         if (saveDlgPhone == null) unsavedPhone?.let { if (trackPhone == null) showUnsavedPage(it) }
         diagnoseOsm()
+        updateSaveMapButton()
         resumeOfflineJob()
         refreshMap()
         handleIntent(intent)
@@ -445,6 +446,9 @@ class MainActivity : AppCompatActivity() {
             val t = TileDownloader.total.coerceAtLeast(1)
             "💾 Đang tải bản đồ ${TileDownloader.done * 100 / t}% (${TileDownloader.done}/${TileDownloader.total})"
         } else "💾 Lưu bản đồ khu vực này vào máy"
+        // Đã tải xong rồi thì ẩn nút; muốn tải thêm khu vực khác thì vào Cài đặt
+        val doneOnce = getSharedPreferences("offline_map", MODE_PRIVATE).getBoolean("done", false)
+        btnSaveMap.visibility = if (TileDownloader.running || !doneOnce) View.VISIBLE else View.GONE
     }
 
     private fun startOfflineJob(lat: Double, lon: Double, rKm: Int) {
@@ -455,6 +459,7 @@ class MainActivity : AppCompatActivity() {
             // xong thì xóa việc dở; người dùng dừng cũng xóa; app bị tắt giữa chừng thì còn lại để tải tiếp
             if (completed || !TileDownloader.running) sp.edit().remove("job").apply()
             runOnUiThread {
+                if (completed) sp.edit().putBoolean("done", true).apply()
                 updateSaveMapButton()
                 if (completed) toast("Đã tải xong bản đồ khu vực")
             }
@@ -1481,6 +1486,16 @@ class MainActivity : AppCompatActivity() {
         cap.setTextColor(Color.GRAY)
         cap.setPadding(0, 0, 0, dp(2))
         box.addView(cap)
+
+        // Nút tải bản đồ đã ẩn sau khi tải xong: muốn tải thêm khu vực khác thì bấm ở đây
+        if (btnSaveMap.visibility != View.VISIBLE) {
+            val dl = TextView(this)
+            dl.text = "💾 Tải thêm bản đồ khu vực quanh giữa màn hình"
+            dl.textSize = 16f
+            dl.setPadding(0, dp(14), 0, dp(6))
+            dl.setOnClickListener { dlg?.dismiss(); saveMapOffline() }
+            box.addView(dl)
+        }
 
 
         // Chỉ hiện khi hôm nay đang có chuyến đi
