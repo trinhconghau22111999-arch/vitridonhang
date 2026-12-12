@@ -1,7 +1,12 @@
 package com.vitriso.app
 
+import android.content.Context
 import android.content.Intent
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
@@ -26,7 +31,7 @@ import androidx.appcompat.app.AppCompatActivity
  */
 class InCallActivity : AppCompatActivity() {
 
-    private class Btn(val box: LinearLayout, val circle: TextView, val label: TextView)
+    private class Btn(val box: LinearLayout, val circle: FrameLayout, val label: TextView, val glyph: Glyph?)
 
     private lateinit var tvName: TextView
     private lateinit var tvNumber: TextView
@@ -56,31 +61,46 @@ class InCallActivity : AppCompatActivity() {
         return g
     }
 
-    /** Nút tròn có biểu tượng và nhãn bên dưới. onClick = null thì nút mờ, không bấm được. */
-    private fun makeBtn(icon: String, label: String, bg: Int, fg: Int, onClick: (() -> Unit)?): Btn {
-        val circle = TextView(this)
-        circle.text = icon
-        circle.textSize = 26f
-        circle.gravity = Gravity.CENTER
-        circle.setTextColor(fg)
+    /**
+     * Nút tròn có biểu tượng và nhãn bên dưới. kind: tên biểu tượng vẽ (xem Glyph),
+     * hoặc phone_end / phone_up cho nút gọi bằng chữ ✆. onClick = null thì nút mờ, không bấm được.
+     */
+    private fun makeBtn(kind: String, label: String, bg: Int, fg: Int, onClick: (() -> Unit)?): Btn {
+        val circle = FrameLayout(this)
         circle.background = circleBg(bg)
+        var glyph: Glyph? = null
+        if (kind.startsWith("phone")) {
+            val phoneTv = TextView(this)
+            phoneTv.text = "✆"
+            phoneTv.textSize = 28f
+            phoneTv.setTextColor(fg)
+            phoneTv.gravity = Gravity.CENTER
+            if (kind == "phone_end") phoneTv.rotation = 135f
+            circle.addView(phoneTv, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER
+            ))
+        } else {
+            val g = Glyph(this, kind, fg, resources.displayMetrics.density)
+            glyph = g
+            circle.addView(g, FrameLayout.LayoutParams(dp(34), dp(34), Gravity.CENTER))
+        }
         val box = LinearLayout(this)
         box.orientation = LinearLayout.VERTICAL
         box.gravity = Gravity.CENTER_HORIZONTAL
         box.addView(circle, LinearLayout.LayoutParams(dp(78), dp(78)))
-        val tv = TextView(this)
-        tv.text = label
-        tv.textSize = 13f
-        tv.setTextColor(Color.WHITE)
-        tv.gravity = Gravity.CENTER
-        tv.setPadding(0, dp(8), 0, 0)
-        box.addView(tv, LinearLayout.LayoutParams(dp(104), ViewGroup.LayoutParams.WRAP_CONTENT))
+        val labelTv = TextView(this)
+        labelTv.text = label
+        labelTv.textSize = 13f
+        labelTv.setTextColor(Color.WHITE)
+        labelTv.gravity = Gravity.CENTER
+        labelTv.setPadding(0, dp(8), 0, 0)
+        box.addView(labelTv, LinearLayout.LayoutParams(dp(104), ViewGroup.LayoutParams.WRAP_CONTENT))
         if (onClick != null) {
             circle.setOnClickListener { onClick() }
         } else {
             box.alpha = 0.35f
         }
-        return Btn(box, circle, tv)
+        return Btn(box, circle, labelTv, glyph)
     }
 
     private fun rowOf(vararg btns: Btn): LinearLayout {
@@ -142,12 +162,12 @@ class InCallActivity : AppCompatActivity() {
 
         val dim = Color.parseColor("#33FFFFFF")
         val white = Color.WHITE
-        btnMute = makeBtn("🎙", "Im lặng", dim, white) { toggleMute() }
-        btnHold = makeBtn("⏸", "Giữ", dim, white) { toggleHold() }
-        val rec = makeBtn("⏺", "Bắt đầu ghi âm", dim, white, null)
-        val noise = makeBtn("👤", "Chống ồn thông minh", dim, white, null)
-        val add = makeBtn("+", "Thêm cuộc gọi", dim, white, null)
-        val more = makeBtn("⌄", "Thêm", dim, white, null)
+        btnMute = makeBtn("mic", "Im lặng", dim, white) { toggleMute() }
+        btnHold = makeBtn("pause", "Giữ", dim, white) { toggleHold() }
+        val rec = makeBtn("rec", "Bắt đầu ghi âm", dim, white, null)
+        val noise = makeBtn("person", "Chống ồn thông minh", dim, white, null)
+        val add = makeBtn("plus", "Thêm cuộc gọi", dim, white, null)
+        val more = makeBtn("chevron", "Thêm", dim, white, null)
 
         gridRows = LinearLayout(this)
         gridRows.orientation = LinearLayout.VERTICAL
@@ -157,19 +177,17 @@ class InCallActivity : AppCompatActivity() {
         })
         col.addView(gridRows, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        btnSpeaker = makeBtn("🔊", "Loa ngoài", dim, white) { toggleSpeaker() }
-        val endBtn = makeBtn("✆", "Kết thúc", Color.parseColor("#E53935"), white) { endOrReject() }
-        endBtn.circle.rotation = 135f
-        val keypad = makeBtn("⌨", "Bàn phím", dim, white, null)
+        btnSpeaker = makeBtn("speaker", "Loa ngoài", dim, white) { toggleSpeaker() }
+        val endBtn = makeBtn("phone_end", "Kết thúc", Color.parseColor("#E53935"), white) { endOrReject() }
+        val keypad = makeBtn("dots", "Bàn phím", dim, white, null)
         rowBottom = rowOf(btnSpeaker, endBtn, keypad)
         rowBottom.setPadding(0, dp(40), 0, 0)
         col.addView(rowBottom, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         val green = Color.parseColor("#2E7D32")
         val red = Color.parseColor("#E53935")
-        val reject = makeBtn("✆", "Từ chối", red, white) { endOrReject() }
-        reject.circle.rotation = 135f
-        val answerBtn = makeBtn("✆", "Trả lời", green, white) { answer() }
+        val reject = makeBtn("phone_end", "Từ chối", red, white) { endOrReject() }
+        val answerBtn = makeBtn("phone_up", "Trả lời", green, white) { answer() }
         rowRinging = rowOf(reject, answerBtn)
         rowRinging.setPadding(0, dp(40), 0, 0)
         rowRinging.visibility = View.GONE
@@ -242,11 +260,14 @@ class InCallActivity : AppCompatActivity() {
     }
 
     /** Nút bật/tắt: đang bật thì nền trắng, biểu tượng tối (giống màn hình gọi của máy). */
-    private fun setToggle(b: Btn, on: Boolean, iconOn: String, labelOn: String, iconOff: String, labelOff: String) {
-        b.circle.text = if (on) iconOn else iconOff
+    private fun setToggle(b: Btn, on: Boolean, kindOn: String, labelOn: String, kindOff: String, labelOff: String) {
+        b.glyph?.let {
+            it.kind = if (on) kindOn else kindOff
+            it.color = if (on) Color.parseColor("#1E2B4F") else Color.WHITE
+            it.invalidate()
+        }
         b.label.text = if (on) labelOn else labelOff
         b.circle.background = circleBg(if (on) Color.WHITE else Color.parseColor("#33FFFFFF"))
-        b.circle.setTextColor(if (on) Color.parseColor("#1E2B4F") else Color.WHITE)
     }
 
     @Suppress("DEPRECATION")
@@ -283,11 +304,103 @@ class InCallActivity : AppCompatActivity() {
         rowRinging.visibility = if (ringing) View.VISIBLE else View.GONE
 
         val st = CallHolder.service?.callAudioState
-        setToggle(btnMute, st?.isMuted == true, "🔇", "Bật tiếng", "🎙", "Im lặng")
-        setToggle(btnSpeaker, st?.route == CallAudioState.ROUTE_SPEAKER, "🔊", "Loa ngoài", "🔈", "Loa ngoài")
+        setToggle(btnMute, st?.isMuted == true, "mic_off", "Bật tiếng", "mic", "Im lặng")
+        setToggle(btnSpeaker, st?.route == CallAudioState.ROUTE_SPEAKER, "speaker", "Loa ngoài", "speaker", "Loa ngoài")
         val holding = c.state == Call.STATE_HOLDING
-        setToggle(btnHold, holding, "▶", "Tiếp tục", "⏸", "Giữ")
+        setToggle(btnHold, holding, "play", "Tiếp tục", "pause", "Giữ")
         val canHold = c.state == Call.STATE_ACTIVE || holding
         btnHold.box.alpha = if (canHold) 1f else 0.35f
+    }
+}
+
+/**
+ * Biểu tượng vẽ bằng nét trắng (giống màn hình gọi của máy), không dùng emoji nên không bị lệch kiểu.
+ * kind: rec, mic, mic_off, pause, play, person, plus, chevron, speaker, dots.
+ */
+private class Glyph(ctx: Context, var kind: String, var color: Int, private val density: Float) : View(ctx) {
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeWidth = 2.6f * density
+    }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val rect = RectF()
+
+    override fun onDraw(canvas: Canvas) {
+        val s = minOf(width, height) / 2f * 0.78f
+        val cx = width / 2f
+        val cy = height / 2f
+        stroke.color = color
+        fill.color = color
+        when (kind) {
+            "rec" -> {
+                val hs = floatArrayOf(0.35f, 0.7f, 1f, 0.6f, 0.3f)
+                for (i in hs.indices) {
+                    val x = cx + (i - 2) * 0.32f * s
+                    canvas.drawLine(x, cy - hs[i] * s, x, cy + hs[i] * s, stroke)
+                }
+            }
+            "mic", "mic_off" -> {
+                rect.set(cx - 0.3f * s, cy - 0.95f * s, cx + 0.3f * s, cy + 0.1f * s)
+                canvas.drawRoundRect(rect, 0.3f * s, 0.3f * s, stroke)
+                rect.set(cx - 0.55f * s, cy - 0.45f * s, cx + 0.55f * s, cy + 0.65f * s)
+                canvas.drawArc(rect, 0f, 180f, false, stroke)
+                canvas.drawLine(cx, cy + 0.65f * s, cx, cy + 0.95f * s, stroke)
+                canvas.drawLine(cx - 0.35f * s, cy + 0.95f * s, cx + 0.35f * s, cy + 0.95f * s, stroke)
+                if (kind == "mic_off") {
+                    canvas.drawLine(cx - 0.9f * s, cy - 0.9f * s, cx + 0.9f * s, cy + 0.9f * s, stroke)
+                }
+            }
+            "pause" -> {
+                rect.set(cx - 0.38f * s, cy - 0.7f * s, cx - 0.1f * s, cy + 0.7f * s)
+                canvas.drawRoundRect(rect, 0.05f * s, 0.05f * s, fill)
+                rect.set(cx + 0.1f * s, cy - 0.7f * s, cx + 0.38f * s, cy + 0.7f * s)
+                canvas.drawRoundRect(rect, 0.05f * s, 0.05f * s, fill)
+            }
+            "play" -> {
+                val path = Path()
+                path.moveTo(cx - 0.4f * s, cy - 0.7f * s)
+                path.lineTo(cx + 0.6f * s, cy)
+                path.lineTo(cx - 0.4f * s, cy + 0.7f * s)
+                path.close()
+                canvas.drawPath(path, fill)
+            }
+            "person" -> {
+                canvas.drawCircle(cx, cy - 0.4f * s, 0.3f * s, stroke)
+                rect.set(cx - 0.6f * s, cy + 0.1f * s, cx + 0.6f * s, cy + 1.3f * s)
+                canvas.drawArc(rect, 180f, 180f, false, stroke)
+            }
+            "plus" -> {
+                canvas.drawLine(cx - 0.7f * s, cy, cx + 0.7f * s, cy, stroke)
+                canvas.drawLine(cx, cy - 0.7f * s, cx, cy + 0.7f * s, stroke)
+            }
+            "chevron" -> {
+                val path = Path()
+                path.moveTo(cx - 0.55f * s, cy - 0.25f * s)
+                path.lineTo(cx, cy + 0.3f * s)
+                path.lineTo(cx + 0.55f * s, cy - 0.25f * s)
+                canvas.drawPath(path, stroke)
+            }
+            "speaker" -> {
+                val path = Path()
+                path.moveTo(cx - 0.65f * s, cy - 0.25f * s)
+                path.lineTo(cx - 0.3f * s, cy - 0.25f * s)
+                path.lineTo(cx + 0.05f * s, cy - 0.6f * s)
+                path.lineTo(cx + 0.05f * s, cy + 0.6f * s)
+                path.lineTo(cx - 0.3f * s, cy + 0.25f * s)
+                path.lineTo(cx - 0.65f * s, cy + 0.25f * s)
+                path.close()
+                canvas.drawPath(path, stroke)
+                rect.set(cx + 0.05f * s - 0.45f * s, cy - 0.45f * s, cx + 0.05f * s + 0.45f * s, cy + 0.45f * s)
+                canvas.drawArc(rect, -45f, 90f, false, stroke)
+                rect.set(cx + 0.05f * s - 0.8f * s, cy - 0.8f * s, cx + 0.05f * s + 0.8f * s, cy + 0.8f * s)
+                canvas.drawArc(rect, -45f, 90f, false, stroke)
+            }
+            "dots" -> {
+                for (r in -1..1) for (c in -1..1) {
+                    canvas.drawCircle(cx + c * 0.5f * s, cy + r * 0.5f * s, 0.11f * s, fill)
+                }
+            }
+        }
     }
 }
