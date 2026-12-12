@@ -2369,15 +2369,46 @@ class MainActivity : AppCompatActivity() {
             pl.outlinePaint.strokeWidth = dp(2).toFloat()
             map.overlays.add(pl)
         }
-        addClusterMarker(center, g.size)
+        addClusterMarker(center)
         for ((mk, pos) in spots) addMarker(pos, mk.color, mk.label, mk.p)
     }
 
-    private fun addClusterMarker(pos: GeoPoint, n: Int) {
+    private val triangleCache = HashMap<Int, Bitmap>()
+
+    /** Tam giác đều nhỏ (có viền trắng) đánh dấu chỗ các điểm chụm nhau; không có số để khỏi nhầm với số thứ tự. */
+    private fun triangleIcon(color: Int): Bitmap = triangleCache.getOrPut(color) {
+        val s = dp(18)
+        val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val side = s * 0.8f
+        val h = side * 0.866f
+        val top = (s - h) / 2f
+        val bottom = top + h
+        val path = android.graphics.Path()
+        path.moveTo(s / 2f, top)
+        path.lineTo(s / 2f - side / 2f, bottom)
+        path.lineTo(s / 2f + side / 2f, bottom)
+        path.close()
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            this.color = color
+        }
+        val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            this.color = Color.WHITE
+            strokeWidth = dp(2).toFloat()
+            strokeJoin = Paint.Join.ROUND
+        }
+        c.drawPath(path, fill)
+        c.drawPath(path, edge)
+        bmp
+    }
+
+    private fun addClusterMarker(pos: GeoPoint) {
         val m = Marker(map)
         m.position = pos
         m.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-        m.icon = BitmapDrawable(resources, dot(purple, n.toString()))
+        m.icon = BitmapDrawable(resources, triangleIcon(purple))
         m.setOnMarkerClickListener { _, _ ->
             // Bấm số tím: phóng tới 100x vào đúng chỗ để thấy rõ từng điểm
             map.controller.setZoom(map.maxZoomLevel)
