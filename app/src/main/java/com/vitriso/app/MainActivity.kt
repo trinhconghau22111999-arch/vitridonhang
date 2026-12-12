@@ -555,10 +555,10 @@ class MainActivity : AppCompatActivity() {
 
         // Nút cập nhật góc trái phía trên
         btnUpdate = Button(this)
-        btnUpdate.text = "Cập nhật"
+        btnUpdate.text = "⚙"
         btnUpdate.textSize = 12f
         btnUpdate.isAllCaps = false
-        btnUpdate.setOnClickListener { checkUpdate() }
+        btnUpdate.setOnClickListener { showSettings() }
         top.addView(btnUpdate, topBtnLp())
 
         etPhone = EditText(this)
@@ -574,18 +574,11 @@ class MainActivity : AppCompatActivity() {
             etPhone,
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         )
-        val bQr = Button(this)
-        bQr.text = "▦ QR"
-        bQr.textSize = 12f
-        bQr.isAllCaps = false
-        bQr.minWidth = 0
-        bQr.setOnClickListener { launchFindScan() }
-        top.addView(bQr, topBtnLp())
         val bFind = Button(this)
         bFind.text = "Tìm"
         bFind.setOnClickListener { handleText(etPhone.text.toString()) }
         top.addView(bFind, topBtnLp())
-        for (x in listOf(btnUpdate, bQr, bFind)) {
+        for (x in listOf(btnUpdate, bFind)) {
             x.textSize = 11f
             x.minWidth = 0
             x.minimumWidth = 0
@@ -593,6 +586,7 @@ class MainActivity : AppCompatActivity() {
             x.minimumHeight = 0
             x.setPadding(dp(6), 0, dp(6), 0)
         }
+        btnUpdate.textSize = 20f
         root.addView(
             top,
             FrameLayout.LayoutParams(
@@ -675,7 +669,6 @@ class MainActivity : AppCompatActivity() {
         rowPlace.visibility = View.GONE
         rowPlace.addView(btn("Gọi", 1f) { callSelected() })
         btnTrackList = btn("📋 Mã (0)", 1f) { showTrackingList() }
-        rowPlace.addView(btnTrackList)
         bottom.addView(rowPlace)
 
         // Hàng hai: Quét mã | Đã giao
@@ -683,7 +676,6 @@ class MainActivity : AppCompatActivity() {
         rowTrack.orientation = LinearLayout.HORIZONTAL
         rowTrack.visibility = View.GONE
         btnTrackScan = btn("📦 Quét mã", 1f) { startTracking() }
-        rowTrack.addView(btnTrackScan)
         btnDeliver = btn("✔ Đã giao", 1f) { deliverSelected() }
         btnDeliver.visibility = View.GONE
         rowTrack.addView(btnDeliver)
@@ -1403,6 +1395,28 @@ class MainActivity : AppCompatActivity() {
             }
         }
         handleText(phones[0])
+    }
+
+    /** Cài đặt (bánh răng): cập nhật app, liên kết mã đơn, danh sách mã, tìm vị trí bằng quét mã. */
+    private fun showSettings() {
+        val labels = arrayOf(
+            "⬆ Cập nhật ứng dụng",
+            "📦 Liên kết mã đơn và hình ảnh đơn hàng vào địa điểm (trong ngày)",
+            "📋 Danh sách mã đơn",
+            "▦ Tìm vị trí bằng quét mã đơn"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("Cài đặt")
+            .setItems(labels) { _, which ->
+                when (which) {
+                    0 -> checkUpdate()
+                    1 -> if (selected == null) toast("Hãy chọn một địa điểm trước (nhập số hoặc bấm trên bản đồ)") else startTracking()
+                    2 -> if (selected == null) toast("Hãy chọn một địa điểm trước (nhập số hoặc bấm trên bản đồ)") else showTrackingList()
+                    3 -> launchFindScan()
+                }
+            }
+            .setNegativeButton("Đóng", null)
+            .show()
     }
 
     private fun startTracking() {
