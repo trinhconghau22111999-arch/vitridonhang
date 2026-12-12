@@ -8,6 +8,9 @@ import java.net.URL
 
 data class RouteResult(val points: List<LL>, val meters: Double, val seconds: Double)
 
+/** Đường đi nhiều chặng: [roadLegs] trên tổng số [legs] chặng đi theo đường thật, còn lại là chim bay. */
+data class MultiRoute(val points: List<LL>, val meters: Double, val roadLegs: Int, val legs: Int)
+
 /**
  * Khoảng cách và đường đi cho XE MÁY theo đường thật, lấy từ máy chủ Valhalla
  * (costing "motorcycle": tôn trọng đường một chiều, đường cấm xe máy, hẻm xe máy đi được).
@@ -34,9 +37,14 @@ object Roads {
         }
     }
 
-    private fun locs(pts: List<LL>): JSONArray {
+    private fun locs(pts: List<LL>, radius: Int? = null): JSONArray {
         val a = JSONArray()
-        pts.forEach { a.put(JSONObject().put("lat", it.lat).put("lon", it.lng)) }
+        pts.forEach {
+            val o = JSONObject().put("lat", it.lat).put("lon", it.lng)
+            // Cho phép "bắt" vào đường gần nhất trong bán kính (điểm lưu hơi lệch khỏi đường)
+            if (radius != null) o.put("radius", radius)
+            a.put(o)
+        }
         return a
     }
 
@@ -69,7 +77,7 @@ object Roads {
     fun route(pts: List<LL>): RouteResult? {
         return try {
             val body = JSONObject()
-                .put("locations", locs(pts))
+                .put("locations", locs(pts, 50))
                 .put("costing", COSTING)
                 .put("directions_options", JSONObject().put("units", "kilometers"))
             val trip = JSONObject(post("/route", body)).getJSONObject("trip")
@@ -83,6 +91,34 @@ object Roads {
         } catch (e: Exception) {
             null
         }
+    }
+
+    /**
+     * Đường đi qua các điểm theo thứ tự. Thử một lần cho cả chuỗi; nếu lỗi (thường vì một điểm
+     * không đi được bằng xe máy) thì tính từng chặng: chặng nào lỗi mới dùng đường chim bay,
+     * các chặng còn lại vẫn theo đường thật.
+     */
+    fun routeAll(pts: List<LL>): MultiRoute {
+        if (pts.size < 2) return MultiRoute(pts, 0.0, 0, 0)
+        route(pts)?.let { return MultiRoute(it.points, it.meters, pts.size - 1, pts.size - 1) }
+        val out = ArrayList<LL>()
+        var meters = 0.0
+        var ok = 0
+        for (i in 0 until pts.size - 1) {
+            val a = pts[i]
+            val b = pts[i + 1]
+            val r = route(listOf(a, b))
+            if (r != null && r.points.isNotEmpty()) {
+                out.addAll(r.points)
+                meters += r.meters
+                ok++
+            } else {
+                if (out.isEmpty()) out.add(a)
+                out.add(b)
+                meters += Geo.haversine(a, b)
+            }
+        }
+        return MultiRoute(out, meters, ok, pts.size - 1)
     }
 
     /** Giải mã polyline (độ chính xác 1e-6) của Valhalla. */

@@ -189,6 +189,8 @@ class MainActivity : AppCompatActivity() {
     private var routeLegs: List<Double>? = null
     private var routeTotal = 0.0
     private var routeByRoad = false
+    /** Một phần chặng theo đường thật, một phần chim bay (chặng lỗi). */
+    private var routePartial = false
     private var dirLine: List<LL>? = null
     private var dirInfo: String? = null
 
@@ -1996,7 +1998,8 @@ class MainActivity : AppCompatActivity() {
         routeOrder = ordered
         routeLegs = legs
         routeTotal = total
-        routeByRoad = lastRoadFlag
+        routeByRoad = false
+        routePartial = false
         dirLine = null
         dirInfo = null
         val wp = ArrayList<LL>()
@@ -2007,12 +2010,13 @@ class MainActivity : AppCompatActivity() {
         updateInfo()
         refreshMap()
         io.execute {
-            val rr = Roads.route(wp)
+            val mr = Roads.routeAll(wp)
             runOnUiThread {
-                if (mySeq != routeSeq || rr == null) return@runOnUiThread
-                routeLine = rr.points
-                routeTotal = rr.meters
-                routeByRoad = true
+                if (mySeq != routeSeq) return@runOnUiThread
+                routeLine = mr.points
+                routeTotal = mr.meters
+                routeByRoad = mr.legs > 0 && mr.roadLegs == mr.legs
+                routePartial = mr.roadLegs in 1 until mr.legs
                 updateInfo()
                 refreshMap()
             }
@@ -2082,7 +2086,11 @@ class MainActivity : AppCompatActivity() {
         val legs = routeLegs
         if (order != null && legs != null) {
             add("\n🔴 Tuyến ngắn nhất hôm nay: ${fmtDist(routeTotal)}" +
-                (if (routeByRoad) " (theo đường)" else " (chim bay)") + "\n")
+                (when {
+                    routeByRoad -> " (theo đường)"
+                    routePartial -> " (một phần chim bay)"
+                    else -> " (chim bay)"
+                }) + "\n")
             val numsInfo = savedNumbers()
             order.forEachIndexed { i, pl ->
                 add("${numsInfo[pl.phone] ?: (i + 1)}. ${pl.name} (${pl.phone}) +${fmtDist(legs[i])}\n")
@@ -2841,7 +2849,7 @@ class MainActivity : AppCompatActivity() {
                 val wp = ArrayList<LL>()
                 wp.add(nodes[0])
                 ordered.forEach { wp.add(LL(it.lat, it.lng)) }
-                val rr = Roads.route(wp)
+                val mr = Roads.routeAll(wp)
 
                 runOnUiThread {
                     routeSeq++
@@ -2851,9 +2859,10 @@ class MainActivity : AppCompatActivity() {
                     lastRoadFlag = road != null
                     routeOrder = ordered
                     routeLegs = legs
-                    routeLine = rr?.points ?: wp
-                    routeTotal = rr?.meters ?: total
-                    routeByRoad = (road != null && rr != null)
+                    routeLine = mr.points
+                    routeTotal = mr.meters
+                    routeByRoad = mr.legs > 0 && mr.roadLegs == mr.legs
+                    routePartial = mr.roadLegs in 1 until mr.legs
                     dirLine = null
                     dirInfo = null
                     updateInfo()
