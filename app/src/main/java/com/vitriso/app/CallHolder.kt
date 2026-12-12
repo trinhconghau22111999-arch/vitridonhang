@@ -8,6 +8,8 @@ object CallHolder {
     val calls = ArrayList<Call>()
     var service: InCallService? = null
     var onChange: (() -> Unit)? = null
+    /** Dịch vụ cuộc gọi dùng để cập nhật thanh thông báo cuộc gọi đang diễn ra. */
+    var serviceListener: (() -> Unit)? = null
 
     private val cb = object : Call.Callback() {
         override fun onStateChanged(call: Call, state: Int) = changed()
@@ -32,5 +34,6 @@ object CallHolder {
 
     fun changed() {
         onChange?.invoke()
+        serviceListener?.invoke()
     }
 }

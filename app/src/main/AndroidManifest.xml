@@ -97,6 +97,11 @@
             android:showWhenLocked="true"
             android:turnScreenOn="true" />
 
+        <!-- Nút Kết thúc trên thanh thông báo cuộc gọi -->
+        <receiver
+            android:name=".CallActionReceiver"
+            android:exported="false" />
+
         <!-- Dịch vụ cuộc gọi: cần để được đặt làm app gọi mặc định -->
         <service
             android:name=".CallService"
