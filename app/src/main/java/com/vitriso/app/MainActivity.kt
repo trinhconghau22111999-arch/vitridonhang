@@ -2832,12 +2832,19 @@ class MainActivity : AppCompatActivity() {
 
     private fun showAll() {
         cancelCaptureIfOpen()
-        val l = db.allPlaces()
+        // Chỉ các vị trí đã check trong ngày hôm nay: còn trong chuyến + đã giao (✔)
+        val day = today()
+        val inTrip = db.todayPlaces(day)
+        val done = db.deliveredPlaces(day).filter { d -> inTrip.none { it.phone == d.phone } }
+        val l = inTrip + done
         if (l.isEmpty()) {
-            toast("Chưa lưu vị trí nào")
+            toast("Hôm nay chưa check vị trí nào")
             return
         }
-        pickPlace("Tất cả vị trí đã lưu (${l.size})", l, savedNumbers()) { showAll() }
+        pickPlace(
+            "Đã check hôm nay (${l.size})", l, savedNumbers(),
+            done.map { it.phone }.toSet()
+        ) { showAll() }
     }
 
     private class RowHolder(val tv: TextView, val box: FrameLayout, val iv: ImageView, val cam: TextView) {
@@ -2857,6 +2864,7 @@ class MainActivity : AppCompatActivity() {
         title: String,
         unsorted: List<Place>,
         nums: Map<String, Int> = emptyMap(),
+        doneSet: Set<String> = emptySet(),
         onDeleted: (() -> Unit)? = null
     ) {
         // Luôn xếp đúng số thứ tự 1, 2, 3...; điểm chưa có số nằm cuối, giữ thứ tự cũ
@@ -2905,7 +2913,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 h.place = p
                 val num = nums[p.phone]
-                h.tv.text = (if (num != null) "$num. " else "") + "${p.name} – ${p.phone}"
+                h.tv.text = (if (num != null) "$num. " else if (p.phone in doneSet) "✔ " else "") + "${p.name} – ${p.phone}"
                 // Ảnh nhỏ: lấy từ cache hoặc đọc ở luồng nền, không đọc file trên luồng giao diện
                 val first = p.photos.firstOrNull()
                 val path = first?.let { File(File(filesDir, "photos"), it).path }
