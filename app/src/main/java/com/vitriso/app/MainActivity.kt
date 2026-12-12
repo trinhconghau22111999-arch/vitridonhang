@@ -1503,9 +1503,11 @@ class MainActivity : AppCompatActivity() {
                 return
             }
             trackCode = code
-            takePackPhoto(phone)
+            // Quét xong lần 1 thì tự mở quét lần 2 ngay, không hỏi lại
+            window.decorView.post { launchScan() }
         } else if (code == first) {
-            saveTracking(phone, code)
+            // Đủ 2 lần quét trùng khớp: tắt quét, chụp ảnh cục hàng rồi lưu mã
+            takePackPhoto(phone)
         } else {
             AlertDialog.Builder(this)
                 .setTitle("Hai lần quét khác nhau")
@@ -1517,7 +1519,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** Sau khi quét lần 1 thì chụp ảnh cục hàng. */
+    /** Sau khi xác nhận đúng mã (quét đủ 2 lần) thì chụp ảnh cục hàng, rồi lưu mã. */
     private fun takePackPhoto(phone: String) {
         val dir = File(filesDir, "photos")
         dir.mkdirs()
@@ -1537,13 +1539,9 @@ class MainActivity : AppCompatActivity() {
             trackPhoto = null
             toast("Chưa có ảnh cục hàng")
         }
-        AlertDialog.Builder(this)
-            .setTitle("Đã quét lần 1: $trackCode")
-            .setMessage("Vị trí: $trackName\nQuét lần 2 để xác nhận đúng mã.")
-            .setCancelable(false)
-            .setPositiveButton("Quét lần 2") { _, _ -> launchScan() }
-            .setNegativeButton("Hủy") { _, _ -> resetTrack(keepPhoto = false) }
-            .show()
+        val phone = trackPhone
+        val code = trackCode
+        if (phone != null && code != null) saveTracking(phone, code)
     }
 
     private fun saveTracking(phone: String, code: String) {
