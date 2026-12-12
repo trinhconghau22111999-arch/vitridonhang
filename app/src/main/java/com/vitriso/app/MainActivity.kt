@@ -1426,7 +1426,7 @@ class MainActivity : AppCompatActivity() {
         sw.text = "Chức năng mã đơn"
         sw.textSize = 16f
         sw.isChecked = on
-        sw.setPadding(0, dp(8), 0, dp(8))
+        sw.setPadding(0, dp(8), 0, 0)
         sw.setOnCheckedChangeListener { _, checked ->
             getSharedPreferences("settings", MODE_PRIVATE).edit().putBoolean("order_features", checked).apply()
             dlg?.dismiss()
@@ -1437,11 +1437,10 @@ class MainActivity : AppCompatActivity() {
         val needPlace = "Hãy chọn một địa điểm trước (nhập số hoặc bấm trên bản đồ)"
         val header = TextView(this)
         header.text = "Liên kết mã đơn và hình ảnh đơn hàng vào địa điểm (trong ngày)"
-        header.textSize = 14f
-        header.setTypeface(null, android.graphics.Typeface.BOLD)
-        header.setTextColor(Color.parseColor("#2E7D32"))
+        header.textSize = 11f
+        header.setTextColor(Color.GRAY)
         header.alpha = if (on) 1f else 0.4f
-        header.setPadding(0, dp(12), 0, dp(2))
+        header.setPadding(0, 0, 0, dp(2))
         box.addView(header)
         box.addView(row("📦 Quét mã đơn", on) {
             if (selected == null) toast(needPlace) else startTracking()
