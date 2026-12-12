@@ -1397,24 +1397,52 @@ class MainActivity : AppCompatActivity() {
         handleText(phones[0])
     }
 
-    /** Cài đặt (bánh răng): cập nhật app, liên kết mã đơn, danh sách mã, tìm vị trí bằng quét mã. */
+    private fun orderFeaturesOn(): Boolean =
+        getSharedPreferences("settings", MODE_PRIVATE).getBoolean("order_features", true)
+
+    /** Cài đặt (bánh răng): cập nhật app + thanh gạt bật/tắt các chức năng mã đơn. */
     private fun showSettings() {
-        val labels = arrayOf(
-            "⬆ Cập nhật ứng dụng",
-            "📦 Liên kết mã đơn và hình ảnh đơn hàng vào địa điểm (trong ngày)",
-            "📋 Danh sách mã đơn",
-            "▦ Tìm vị trí bằng quét mã đơn"
-        )
-        AlertDialog.Builder(this)
-            .setTitle("Cài đặt")
-            .setItems(labels) { _, which ->
-                when (which) {
-                    0 -> checkUpdate()
-                    1 -> if (selected == null) toast("Hãy chọn một địa điểm trước (nhập số hoặc bấm trên bản đồ)") else startTracking()
-                    2 -> if (selected == null) toast("Hãy chọn một địa điểm trước (nhập số hoặc bấm trên bản đồ)") else showTrackingList()
-                    3 -> launchFindScan()
-                }
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        box.setPadding(dp(20), dp(8), dp(20), dp(8))
+        var dlg: AlertDialog? = null
+        fun row(text: String, enabled: Boolean, action: () -> Unit): TextView {
+            val tv = TextView(this)
+            tv.text = text
+            tv.textSize = 16f
+            tv.setPadding(0, dp(12), 0, dp(12))
+            tv.alpha = if (enabled) 1f else 0.4f
+            tv.setOnClickListener {
+                if (!enabled) { toast("Hãy bật thanh gạt chức năng mã đơn trước"); return@setOnClickListener }
+                dlg?.dismiss()
+                action()
             }
+            return tv
+        }
+        val on = orderFeaturesOn()
+        val sw = android.widget.Switch(this)
+        sw.text = "Chức năng mã đơn"
+        sw.textSize = 16f
+        sw.isChecked = on
+        sw.setPadding(0, dp(8), 0, dp(8))
+        sw.setOnCheckedChangeListener { _, checked ->
+            getSharedPreferences("settings", MODE_PRIVATE).edit().putBoolean("order_features", checked).apply()
+            dlg?.dismiss()
+            showSettings()
+        }
+        box.addView(row("⬆ Cập nhật ứng dụng", true) { checkUpdate() })
+        box.addView(sw)
+        val needPlace = "Hãy chọn một địa điểm trước (nhập số hoặc bấm trên bản đồ)"
+        box.addView(row("📦 Liên kết mã đơn và hình ảnh đơn hàng vào địa điểm (trong ngày)", on) {
+            if (selected == null) toast(needPlace) else startTracking()
+        })
+        box.addView(row("📋 Danh sách mã đơn", on) {
+            if (selected == null) toast(needPlace) else showTrackingList()
+        })
+        box.addView(row("▦ Tìm vị trí bằng quét mã đơn", on) { launchFindScan() })
+        dlg = AlertDialog.Builder(this)
+            .setTitle("Cài đặt")
+            .setView(box)
             .setNegativeButton("Đóng", null)
             .show()
     }
