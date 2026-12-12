@@ -131,7 +131,7 @@ class InCallActivity : AppCompatActivity() {
             )
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        db = Db(this)
+        db = SyncHub.db(applicationContext)
         askRecordPermission()
 
         val root = FrameLayout(this)
@@ -232,7 +232,6 @@ class InCallActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        db.close()
         super.onDestroy()
     }
 

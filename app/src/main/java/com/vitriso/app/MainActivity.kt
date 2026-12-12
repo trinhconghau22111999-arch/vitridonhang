@@ -392,8 +392,8 @@ class MainActivity : AppCompatActivity() {
         cfg.tileDownloadThreads = 2
         cfg.tileFileSystemThreads = 8
 
-        db = Db(this)
-        sync = Sync(applicationContext, db)
+        db = SyncHub.db(applicationContext)
+        sync = SyncHub.sync(applicationContext)
         sync.onChanged = {
             refreshMap()
             updateInfo()
@@ -457,14 +457,13 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         purgeOldTracking()
-        sync.start()
+        SyncService.ensure(applicationContext)
         map.onResume()
         if (hasPerm()) watch.start()
         btnDefault.visibility = if (isDefaultForTel()) View.GONE else View.VISIBLE
     }
 
     override fun onPause() {
-        sync.stop()
         watch.stop()
         map.onPause()
         super.onPause()
@@ -472,6 +471,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         uiHandler.removeCallbacks(dlTicker)
+        sync.onChanged = null
         io.shutdown()
         super.onDestroy()
     }
@@ -1754,13 +1754,30 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** Xin hệ thống đừng tạm dừng app khi tắt màn hình, để đồng bộ nền chạy ổn định (chỉ hỏi một lần). */
+    private fun askIgnoreBatteryOptimizations() {
+        try {
+            if (Build.VERSION.SDK_INT < 23) return
+            val pm = getSystemService(POWER_SERVICE) as android.os.PowerManager
+            if (pm.isIgnoringBatteryOptimizations(packageName)) return
+            val sp = getSharedPreferences("settings", MODE_PRIVATE)
+            if (sp.getBoolean("asked_battery", false)) return
+            sp.edit().putBoolean("asked_battery", true).apply()
+            startActivity(
+                Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                    .setData(android.net.Uri.parse("package:$packageName"))
+            )
+        } catch (_: Exception) {
+        }
+    }
+
     /** Đồng bộ vị trí đã lưu (số, tên, tọa độ, ảnh) giữa các app dùng chung một mã. */
     private fun showSyncDialog() {
         val box = LinearLayout(this)
         box.orientation = LinearLayout.VERTICAL
         box.setPadding(dp(20), dp(8), dp(20), dp(8))
         val hint = TextView(this)
-        hint.text = "Nhập cùng một Mã đồng bộ trên các app muốn kết nối. Cùng Wi-Fi: tự đồng bộ trực tiếp. Có internet: đồng bộ qua Firebase."
+        hint.text = "Nhập cùng một Mã đồng bộ trên các app muốn kết nối. Firebase chỉ giúp các app tìm thấy nhau; dữ liệu trao đổi trực tiếp qua cùng Wi-Fi. Thêm vị trí ở app này thì app kia cũng có; xóa ở app nào chỉ xóa ở app đó. Chạy nền, không cần mở app."
         hint.textSize = 12f
         hint.setTextColor(Color.GRAY)
         box.addView(hint)
@@ -1787,7 +1804,7 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton("Lưu & đồng bộ", null)
             .setNeutralButton("Tắt đồng bộ") { _, _ ->
                 sync.code = ""
-                sync.stop()
+                SyncService.stop(applicationContext)
                 toast("Đã tắt đồng bộ")
             }
             .setNegativeButton("Đóng", null)
@@ -1802,6 +1819,8 @@ class MainActivity : AppCompatActivity() {
                 sync.code = c
                 sync.restart()
                 sync.syncNow()
+                SyncService.ensure(applicationContext)
+                askIgnoreBatteryOptimizations()
                 st.text = "Đang đồng bộ…"
             }
         }

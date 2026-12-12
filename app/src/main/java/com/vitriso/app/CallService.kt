@@ -124,7 +124,7 @@ class CallService : InCallService() {
         }
     }
 
-    private val db by lazy { Db(applicationContext) }
+    private val db by lazy { SyncHub.db(applicationContext) }
 
     private var recorder: CallRecorder? = null
     private var lastRecError = ""
@@ -134,7 +134,15 @@ class CallService : InCallService() {
     private val prefs by lazy { getSharedPreferences("callrec", Context.MODE_PRIVATE) }
 
     /** Máy đã thử ghi nhiều lần đều thất bại: coi là không hỗ trợ, ẩn nút ghi âm. */
-    fun recordUnsupported(): Boolean = prefs.getInt("fail", 0) >= 2
+    fun recordUnsupported(): Boolean {
+        if (prefs.getInt("fail", 0) < 2) return false
+        // Thử lại sau 12 giờ (vd. vừa cấp quyền, vừa đổi cài đặt máy) thay vì tắt vĩnh viễn
+        if (System.currentTimeMillis() - prefs.getLong("failAt", 0L) > 12 * 3600_000L) {
+            prefs.edit().putInt("fail", 0).apply()
+            return false
+        }
+        return true
+    }
 
     /** Tự ghi khi cuộc gọi kết nối, nếu máy hỗ trợ và đã có quyền Micro. */
     fun autoStartRecording() {
@@ -147,9 +155,16 @@ class CallService : InCallService() {
         }
         if (startRecording()) {
             prefs.edit().putInt("fail", 0).apply()
+            if (recorder?.bothSides == false) {
+                Toast.makeText(
+                    this,
+                    "Đang ghi âm bằng micro: bật loa ngoài để thu được cả hai bên",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
         } else {
             val n = prefs.getInt("fail", 0) + 1
-            prefs.edit().putInt("fail", n).apply()
+            prefs.edit().putInt("fail", n).putLong("failAt", System.currentTimeMillis()).apply()
             // Báo lý do 2 lần đầu để biết vì sao; sau đó coi là máy không hỗ trợ và im lặng
             Toast.makeText(
                 this,

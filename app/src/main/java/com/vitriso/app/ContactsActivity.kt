@@ -47,7 +47,7 @@ class ContactsActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        db = Db(this)
+        db = SyncHub.db(applicationContext)
         val collator = java.text.Collator.getInstance(Locale("vi", "VN"))
         all = db.allPlaces().sortedWith { a, b -> collator.compare(a.name, b.name) }
         shown = all

@@ -31,10 +31,32 @@ class CallRecorder(private val ctx: Context) {
 
     val isRecording: Boolean get() = mr != null
 
-    /** Bắt đầu ghi. Trả false nếu máy không hỗ trợ ghi âm cuộc gọi. */
+    /** Nguồn âm đang dùng: VOICE_CALL = ghi cả hai chiều; nguồn khác = chỉ thu qua micro (một chiều). */
+    var source = -1
+        private set
+
+    val bothSides: Boolean get() = source == MediaRecorder.AudioSource.VOICE_CALL
+
+    /**
+     * Bắt đầu ghi. Thử lần lượt: VOICE_CALL (cả hai chiều) -> VOICE_COMMUNICATION -> MIC.
+     * Trả false nếu máy không cho ghi bằng nguồn nào.
+     */
     fun start(number: String): Boolean {
         if (mr != null) return true
-        return tryStart(MediaRecorder.AudioSource.VOICE_CALL, number)
+        val errs = ArrayList<String>()
+        for (src in intArrayOf(
+            MediaRecorder.AudioSource.VOICE_CALL,
+            MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+            MediaRecorder.AudioSource.MIC
+        )) {
+            if (tryStart(src, number)) {
+                source = src
+                return true
+            }
+            errs.add(lastError)
+        }
+        lastError = errs.firstOrNull() ?: lastError
+        return false
     }
 
     private fun tryStart(src: Int, number: String): Boolean {
