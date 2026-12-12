@@ -183,14 +183,16 @@ class MainActivity : AppCompatActivity() {
         placeFullMapButton()
     }
 
-    /** Đặt nút Toàn màn hình sát góc trái trên của phần bản đồ nhìn thấy. */
+    /** Đặt nút Toàn màn hình sát góc trái dưới của phần bản đồ nhìn thấy. */
     private fun placeFullMapButton() {
-        if (!::btnFullMap.isInitialized || !::topPanel.isInitialized) return
+        if (!::btnFullMap.isInitialized || !::bottomPanel.isInitialized) return
         val lp = btnFullMap.layoutParams as? FrameLayout.LayoutParams ?: return
-        val top = if (topPanel.visibility == View.VISIBLE) topPanel.height else 0
-        if (lp.topMargin != top || lp.leftMargin != 0) {
-            lp.topMargin = top
+        val bottom = if (fullMap || bottomPanel.visibility != View.VISIBLE) 0 else bottomPanel.height
+        if (lp.bottomMargin != bottom || lp.leftMargin != 0 || lp.topMargin != 0) {
+            lp.bottomMargin = bottom
             lp.leftMargin = 0
+            lp.topMargin = 0
+            lp.gravity = Gravity.BOTTOM or Gravity.START
             btnFullMap.layoutParams = lp
         }
     }
@@ -837,7 +839,7 @@ class MainActivity : AppCompatActivity() {
         )
         bottom.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> fitMapAbovePanel() }
 
-        // Nút phóng bản đồ full màn hình (góc trái trên); bấm lần nữa để trở lại
+        // Nút phóng bản đồ full màn hình (góc trái dưới); bấm lần nữa để trở lại
         btnFullMap = Button(this)
         btnFullMap.text = "⛶ Toàn màn hình"
         btnFullMap.textSize = 13f
@@ -847,14 +849,14 @@ class MainActivity : AppCompatActivity() {
             btnFullMap,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP or Gravity.START
+                Gravity.BOTTOM or Gravity.START
             ).also {
-                it.topMargin = 0
+                it.bottomMargin = 0
                 it.leftMargin = 0
             }
         )
-        // Nút nằm sát góc trái trên của bản đồ (ngay dưới thanh tìm số; khi ẩn thanh thì sát mép trên)
-        topPanel.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> placeFullMapButton() }
+        // Nút nằm sát góc trái dưới của bản đồ (ngay trên bảng thông tin; khi ẩn bảng thì sát mép dưới)
+        bottom.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> placeFullMapButton() }
         btnFullMap.post { placeFullMapButton() }
 
         // Ô hiện độ phóng (vd 2,5x). Bấm vào để nhập hoặc chọn mức phóng cố định.
