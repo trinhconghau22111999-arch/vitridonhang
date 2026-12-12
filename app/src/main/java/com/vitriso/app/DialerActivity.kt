@@ -128,6 +128,12 @@ class DialerActivity : AppCompatActivity() {
         back.setOnClickListener { finish() }
         root.addView(back)
 
+        val hist = Button(this)
+        hist.text = "Lịch sử cuộc gọi"
+        hist.isAllCaps = false
+        hist.setOnClickListener { startActivity(Intent(this, CallHistoryActivity::class.java)) }
+        root.addView(hist)
+
         setContentView(root)
         loadSimButtons()
 

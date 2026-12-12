@@ -7,6 +7,7 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.CALL_PHONE" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.READ_CALL_LOG" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
@@ -73,6 +74,11 @@
             android:name=".DialerActivity"
             android:exported="false"
             android:windowSoftInputMode="stateHidden" />
+
+        <!-- Lịch sử cuộc gọi -->
+        <activity
+            android:name=".CallHistoryActivity"
+            android:exported="false" />
 
         <!-- Màn hình cuộc gọi (nghe / từ chối / kết thúc) -->
         <activity
