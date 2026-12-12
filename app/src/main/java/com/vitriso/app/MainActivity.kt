@@ -728,7 +728,9 @@ class MainActivity : AppCompatActivity() {
         tvInfo.setTextColor(Color.BLACK)
         val sv = ScrollView(this)
         sv.addView(tvInfo)
-        leftCol.addView(sv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(100)))
+        // Khung thông tin cao gần một nửa màn hình để thấy đủ danh sách chuyến đi (dài hơn thì cuộn)
+        val infoH = (resources.displayMetrics.heightPixels * 0.45f).toInt()
+        leftCol.addView(sv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, infoH))
         infoRow = LinearLayout(this)
         infoRow.orientation = LinearLayout.HORIZONTAL
         infoRow.gravity = Gravity.TOP
