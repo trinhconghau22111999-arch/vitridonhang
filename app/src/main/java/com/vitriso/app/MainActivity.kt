@@ -3064,46 +3064,27 @@ class MainActivity : AppCompatActivity() {
      * Xoay bản đồ để vị trí hiện tại nằm ngay phía dưới (Nam), vị trí cần tới nằm phía trên (Bắc),
      * rồi phóng to hết cỡ mà vẫn thấy cả hai điểm trong vùng nhìn thấy (trừ bảng nút dưới).
      */
+    /**
+     * Chỉ đường: bản đồ hướng Bắc lên trên (không xoay), phóng vừa đủ để thấy cả vị trí hiện tại (số 0)
+     * và điểm đích (số 1, hoặc điểm đang chọn).
+     */
     private fun fitCurrentAndTarget(cur: Location, p: Place) {
         try {
-            val lat1 = Math.toRadians(cur.latitude)
-            val lat2 = Math.toRadians(p.lat)
-            val dLng = Math.toRadians(p.lng - cur.longitude)
+            map.mapOrientation = 0f
             val d = Geo.haversine(cur.latitude, cur.longitude, p.lat, p.lng)
             if (d < 3.0) {
-                map.mapOrientation = 0f
                 map.controller.setZoom(map.maxZoomLevel)
                 map.controller.setCenter(GeoPoint(p.lat, p.lng))
                 return
             }
-            // hướng từ vị trí hiện tại tới đích (độ, tính từ Bắc theo chiều kim đồng hồ)
-            val y = Math.sin(dLng) * Math.cos(lat2)
-            val x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLng)
-            val bearing = Math.toDegrees(Math.atan2(y, x))
-            // xoay bản đồ để hướng đó trỏ lên trên màn hình
-            map.mapOrientation = (-bearing).toFloat()
-
-            val topH = topPanel.height
-            val botH = bottomPanel.height
-            val pad = dp(48)
-            val visH = (map.height - topH - botH - 2 * pad).coerceAtLeast(dp(60))
-            val midLat = (cur.latitude + p.lat) / 2
-            val cosLat = Math.cos(Math.toRadians(midLat)).coerceAtLeast(0.05)
-            val earth = 2 * Math.PI * 6378137.0
-            // hai điểm thẳng hàng theo chiều dọc: d mét phải đúng bằng visH điểm ảnh
-            val zoom = (Math.log(earth * cosLat * visH / (d * 256.0)) / Math.log(2.0))
-                .coerceIn(3.0, map.maxZoomLevel)
-            val res = earth * cosLat / (256.0 * Math.pow(2.0, zoom)) // mét / điểm ảnh
-
-            // đặt tâm bản đồ sao cho trung điểm nằm giữa vùng nhìn thấy
-            val shiftPx = (botH - topH) / 2.0
-            val away = Math.toRadians(bearing + 180.0) // lùi về phía vị trí hiện tại
-            val shiftM = shiftPx * res
-            val cLat = midLat + Math.toDegrees(shiftM * Math.cos(away) / 6371000.0)
-            val cLng = (cur.longitude + p.lng) / 2 +
-                Math.toDegrees(shiftM * Math.sin(away) / (6371000.0 * cosLat))
-            map.controller.setZoom(zoom)
-            map.controller.setCenter(GeoPoint(cLat, cLng))
+            val box = BoundingBox(
+                maxOf(cur.latitude, p.lat),
+                maxOf(cur.longitude, p.lng),
+                minOf(cur.latitude, p.lat),
+                minOf(cur.longitude, p.lng)
+            )
+            // Lề đủ rộng để không bị thanh tìm số che điểm
+            map.zoomToBoundingBox(box, true, dp(48) + topPanel.height / 2)
         } catch (e: Exception) {
             // bỏ qua
         }
