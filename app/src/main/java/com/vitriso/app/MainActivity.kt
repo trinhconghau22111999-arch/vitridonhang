@@ -1654,6 +1654,82 @@ class MainActivity : AppCompatActivity() {
     private fun orderFeaturesOn(): Boolean =
         getSharedPreferences("settings", MODE_PRIVATE).getBoolean("order_features", false)
 
+    // ---- chia sẻ / nhập dữ liệu (vị trí + số điện thoại + hình ảnh)
+
+    private val importLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) importData(uri)
+    }
+
+    /** Gói tất cả vị trí + số điện thoại + ảnh thành một file rồi mở bảng chia sẻ (Zalo, Messenger, Drive...). */
+    private fun shareData() {
+        if (db.allPlaces().isEmpty()) {
+            toast("Chưa có vị trí nào để chia sẻ")
+            return
+        }
+        toast("Đang đóng gói dữ liệu…")
+        io.execute {
+            try {
+                val f = DataShare.export(this, db)
+                runOnUiThread {
+                    if (f == null) {
+                        toast("Chưa có vị trí nào để chia sẻ")
+                        return@runOnUiThread
+                    }
+                    val uri = FileProvider.getUriForFile(this, "com.vitriso.app.files", f)
+                    val send = Intent(Intent.ACTION_SEND)
+                    send.type = "application/zip"
+                    send.putExtra(Intent.EXTRA_STREAM, uri)
+                    send.putExtra(Intent.EXTRA_SUBJECT, "Dữ liệu vị trí")
+                    send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    startActivity(Intent.createChooser(send, "Chia sẻ dữ liệu"))
+                }
+            } catch (e: Exception) {
+                runOnUiThread { toast("Không đóng gói được dữ liệu: ${e.message}") }
+            }
+        }
+    }
+
+    /** Chọn file dữ liệu do người khác chia sẻ để nhập vào máy. */
+    private fun pickImportFile() {
+        try {
+            importLauncher.launch(arrayOf("*/*"))
+        } catch (e: Exception) {
+            toast("Không mở được bộ chọn file")
+        }
+    }
+
+    private fun importData(uri: Uri) {
+        toast("Đang nhập dữ liệu…")
+        io.execute {
+            try {
+                val r = DataShare.import(this, db, uri)
+                runOnUiThread {
+                    refreshMap()
+                    updateInfo()
+                    val sb = StringBuilder()
+                    sb.append("• Vị trí mới thêm: ${r.added}\n")
+                    sb.append("• Vị trí đã có, bổ sung ảnh: ${r.updated}\n")
+                    sb.append("• Vị trí đã có, không có gì mới: ${r.unchanged}\n")
+                    sb.append("• Ảnh mới chép vào máy: ${r.photos}")
+                    if (r.skipped > 0) sb.append("\n• Dòng lỗi bỏ qua: ${r.skipped}")
+                    AlertDialog.Builder(this)
+                        .setTitle("Đã nhập dữ liệu")
+                        .setMessage(sb.toString())
+                        .setPositiveButton("Đóng", null)
+                        .show()
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    AlertDialog.Builder(this)
+                        .setTitle("Không nhập được")
+                        .setMessage(e.message ?: "File không hợp lệ")
+                        .setPositiveButton("Đóng", null)
+                        .show()
+                }
+            }
+        }
+    }
+
     /** Cài đặt (bánh răng): cập nhật app + thanh gạt hiện/ẩn các nút mã đơn ở trang chính. */
     private fun showSettings() {
         val box = LinearLayout(this)
@@ -1683,6 +1759,20 @@ class MainActivity : AppCompatActivity() {
         cap.setTextColor(Color.GRAY)
         cap.setPadding(0, 0, 0, dp(2))
         box.addView(cap)
+
+        val share = TextView(this)
+        share.text = "📤 Chia sẻ dữ liệu (vị trí + số điện thoại + hình ảnh)"
+        share.textSize = 16f
+        share.setPadding(0, dp(14), 0, dp(6))
+        share.setOnClickListener { dlg?.dismiss(); shareData() }
+        box.addView(share)
+
+        val imp = TextView(this)
+        imp.text = "📥 Nhập dữ liệu từ file được chia sẻ"
+        imp.textSize = 16f
+        imp.setPadding(0, dp(8), 0, dp(6))
+        imp.setOnClickListener { dlg?.dismiss(); pickImportFile() }
+        box.addView(imp)
 
         // Nút tải bản đồ đã ẩn sau khi tải xong: muốn tải thêm khu vực khác thì bấm ở đây
         if (btnSaveMap.visibility != View.VISIBLE) {

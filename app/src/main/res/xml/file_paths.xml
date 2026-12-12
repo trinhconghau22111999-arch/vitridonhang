@@ -2,4 +2,5 @@
 <paths>
     <files-path name="photos" path="photos/" />
     <cache-path name="update" path="update/" />
+    <cache-path name="share" path="share/" />
 </paths>
