@@ -98,6 +98,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
     private lateinit var btnDeliver: Button
+    private lateinit var btnDeliverNext: Button
     private lateinit var tvTitle: TextView
     private lateinit var btnEdit: Button
     private lateinit var btnDelPlace: Button
@@ -807,6 +808,17 @@ class MainActivity : AppCompatActivity() {
         btnDeliver.visibility = View.GONE
         rowTrack.addView(btnDeliver)
         bottom.addView(rowTrack)
+
+        // Nút Đã giao nằm ngoài: hiện mỗi khi đã tạo xong chuyến đi (giao điểm đang chọn, không thì điểm kế tiếp)
+        btnDeliverNext = btn("✔ Đã giao", 1f) { deliverNext() }
+        btnDeliverNext.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        btnDeliverNext.isAllCaps = false
+        btnDeliverNext.maxLines = 1
+        btnDeliverNext.ellipsize = android.text.TextUtils.TruncateAt.END
+        btnDeliverNext.visibility = View.GONE
+        bottom.addView(btnDeliverNext)
 
         // Hàng cuối: Chỉ đường | Tạo chuyến đi | Tất cả | Bàn phím
         val rowMain = LinearLayout(this)
@@ -2168,6 +2180,7 @@ class MainActivity : AppCompatActivity() {
         routeOrder = null
         routeLegs = null
         routeLine = null
+        updateDeliverNext()
     }
 
     // Chấm đánh số được vẽ một lần rồi dùng lại, không vẽ lại mỗi lần làm mới bản đồ
@@ -2239,6 +2252,32 @@ class MainActivity : AppCompatActivity() {
             }
         }
         tvInfo.text = ssb
+        updateDeliverNext()
+    }
+
+    /** Điểm sẽ được giao khi bấm nút Đã giao ngoài: điểm đang chọn nếu nằm trong chuyến, không thì điểm kế tiếp. */
+    private fun deliverTarget(): Place? {
+        val order = routeOrder
+        if (order.isNullOrEmpty()) return null
+        val sel = selected
+        return order.firstOrNull { it.phone == sel?.phone } ?: order.first()
+    }
+
+    /** Hiện nút Đã giao ngoài khi đã có chuyến đi; ẩn khi chưa tạo hoặc đã giao hết. */
+    private fun updateDeliverNext() {
+        if (!::btnDeliverNext.isInitialized) return
+        val t = deliverTarget()
+        if (t == null) {
+            btnDeliverNext.visibility = View.GONE
+        } else {
+            btnDeliverNext.text = "✔ Đã giao: ${t.name}"
+            btnDeliverNext.visibility = View.VISIBLE
+        }
+    }
+
+    private fun deliverNext() {
+        val t = deliverTarget() ?: return
+        deliverPlace(t)
     }
 
     /** Bấm Gọi: mở trang bàn phím đã nhập sẵn số; muốn gọi phải bấm phím gọi trong trang đó. */
@@ -2884,6 +2923,10 @@ class MainActivity : AppCompatActivity() {
     /** Đã giao xong một điểm: bỏ khỏi chuyến hôm nay, các điểm còn lại giữ nguyên thứ tự. */
     private fun deliverSelected() {
         val p = selected ?: return
+        deliverPlace(p)
+    }
+
+    private fun deliverPlace(p: Place) {
         if (!db.isMarked(p.phone, today()) && db.isDelivered(p.phone, today())) {
             // Đã giao rồi mà muốn giao lại: đưa vào lại chuyến hôm nay
             db.unmarkDelivered(p.phone, today())
@@ -2904,7 +2947,7 @@ class MainActivity : AppCompatActivity() {
                 routeLine = null
                 routeOrder = null
                 routeLegs = null
-                clearSelection()
+                if (selected?.phone == p.phone) clearSelection()
                 refreshMap()
                 updateInfo()
                 if (db.todayPlaces(today()).isEmpty()) {
