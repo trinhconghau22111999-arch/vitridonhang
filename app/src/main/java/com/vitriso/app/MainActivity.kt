@@ -1763,12 +1763,29 @@ class MainActivity : AppCompatActivity() {
         val delivered = db.isDelivered(p.phone, today())
         btnDeliver.text = if (delivered && !marked) "↩ Chưa giao (đưa lại)" else "✔ Đã giao"
         btnDeliver.visibility = if (marked || delivered) View.VISIBLE else View.GONE
-        if (moveMap) {
-            map.controller.setZoom(zoom)
-            map.controller.animateTo(GeoPoint(p.lat, p.lng))
-        }
+        if (moveMap) zoomToPlace(p)
         updateInfo()
         refreshMap()
+    }
+
+    /** Chọn một vị trí: phóng to hết cỡ (100x) và đặt vị trí ở chính giữa vùng nhìn bản đồ (giữa thanh trên và bảng dưới). */
+    private fun zoomToPlace(p: Place) {
+        map.controller.setZoom(map.maxZoomLevel)
+        fun center() {
+            val w = map.width
+            val h = map.height
+            if (w == 0 || h == 0) return
+            val visTop = topPanel.height
+            val visBottom = if (bottomPanel.height > 0 && bottomPanel.top > visTop) bottomPanel.top else h
+            val cy = (visTop + visBottom) / 2
+            val proj = map.projection
+            val pt = proj.toPixels(GeoPoint(p.lat, p.lng), null)
+            val c = proj.fromPixels(pt.x, pt.y + (h / 2 - cy))
+            map.controller.setCenter(c)
+        }
+        center()
+        // Bảng dưới đổi chiều cao sau khi cập nhật thông tin: căn lại lần nữa
+        map.postDelayed({ if (selected?.phone == p.phone) center() }, 200)
     }
 
     /** Mỗi lần có vị trí mới: cập nhật khoảng cách và tự chọn điểm đã lưu nếu vừa vào vùng gần nó. */
