@@ -121,6 +121,55 @@ object Roads {
         return MultiRoute(out, meters, ok, pts.size - 1)
     }
 
+    /** Máy chủ công cộng chỉ nhận tối đa ~20 điểm mỗi yêu cầu /route. */
+    private const val MAX_PTS = 20
+
+    /** Một yêu cầu /route cho cả chuỗi điểm, tách kết quả theo từng chặng; null nếu lỗi. */
+    private fun routeSplit(pts: List<LL>): List<RouteResult>? {
+        return try {
+            val body = JSONObject()
+                .put("locations", locs(pts, 50))
+                .put("costing", COSTING)
+                .put("directions_options", JSONObject().put("units", "kilometers"))
+            val legs = JSONObject(post("/route", body)).getJSONObject("trip").getJSONArray("legs")
+            if (legs.length() != pts.size - 1) return null
+            List(legs.length()) { i ->
+                val leg = legs.getJSONObject(i)
+                val sm = leg.getJSONObject("summary")
+                RouteResult(decode(leg.getString("shape")), sm.getDouble("length") * 1000.0, sm.getDouble("time"))
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** Một chặng giữa hai điểm, thử lại một lần nếu lỗi tạm thời (mạng yếu, máy chủ bận). */
+    private fun routeOne(a: LL, b: LL): RouteResult? {
+        route(listOf(a, b))?.let { if (it.points.isNotEmpty()) return it }
+        try { Thread.sleep(700) } catch (e: InterruptedException) { return null }
+        return route(listOf(a, b))?.takeIf { it.points.isNotEmpty() }
+    }
+
+    /**
+     * Đường đi xe máy theo TỪNG CHẶNG: phần tử i là chặng từ pts[i] tới pts[i+1], null nếu chặng đó
+     * không đi được (app vẽ chim bay riêng chặng đó). Chuỗi dài được chia cụm để không vượt giới hạn máy chủ.
+     */
+    fun legs(pts: List<LL>): List<RouteResult?> {
+        val n = pts.size - 1
+        if (n <= 0) return emptyList()
+        val out = ArrayList<RouteResult?>()
+        var s = 0
+        while (s < n) {
+            val e = minOf(s + MAX_PTS - 1, n)
+            val chunk = pts.subList(s, e + 1)
+            val part: List<RouteResult?> = routeSplit(chunk)
+                ?: List(chunk.size - 1) { k -> routeOne(chunk[k], chunk[k + 1]) }
+            out.addAll(part)
+            s = e
+        }
+        return out
+    }
+
     /** Giải mã polyline (độ chính xác 1e-6) của Valhalla. */
     private fun decode(s: String): List<LL> {
         val out = ArrayList<LL>()
