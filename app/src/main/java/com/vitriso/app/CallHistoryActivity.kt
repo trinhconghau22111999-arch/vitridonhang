@@ -299,20 +299,21 @@ class CallHistoryActivity : AppCompatActivity() {
         row.setPadding(dp(18), dp(14), dp(18), dp(14))
         val left = LinearLayout(this)
         left.orientation = LinearLayout.VERTICAL
+        // Số ở trên, giờ ở dưới
+        val tn = TextView(this)
+        tn.text = arrow(e) + (if (e.raw.isBlank()) "Số ẩn" else e.raw)
+        tn.textSize = 20f
+        tn.setTextColor(
+            if (e.type == CallLog.Calls.MISSED_TYPE) Color.parseColor("#D32F2F") else Color.BLACK
+        )
+        left.addView(tn)
         val tt = TextView(this)
         tt.text = if (detail) SimpleDateFormat("HH:mm", Locale.US).format(Date(e.date)) +
             "  " + SimpleDateFormat("dd/MM", Locale.US).format(Date(e.date))
         else SimpleDateFormat("HH:mm", Locale.US).format(Date(e.date))
-        tt.textSize = 20f
-        tt.setTextColor(Color.BLACK)
+        tt.textSize = 15f
+        tt.setTextColor(Color.GRAY)
         left.addView(tt)
-        val tn = TextView(this)
-        tn.text = arrow(e) + (if (e.raw.isBlank()) "Số ẩn" else e.raw)
-        tn.textSize = 15f
-        tn.setTextColor(
-            if (e.type == CallLog.Calls.MISSED_TYPE) Color.parseColor("#D32F2F") else Color.GRAY
-        )
-        left.addView(tn)
         row.addView(left, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         val rec = findRec(e)
         if (rec != null) {
