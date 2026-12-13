@@ -43,6 +43,7 @@ class CallService : InCallService() {
         stopRecording()
         CallHolder.serviceListener = null
         cancelOngoing()
+        cancelNotif()
         CallHolder.service = null
         super.onDestroy()
     }
@@ -113,7 +114,10 @@ class CallService : InCallService() {
             .setContentText(num)
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setOngoing(true)
+            // Cuộc gọi đến chỉ cần hiện lúc đang đổ chuông: tự gỡ sau 60 giây dù app có bị hệ thống tắt giữa chừng
+            .setOngoing(false)
+            .setAutoCancel(true)
+            .setTimeoutAfter(60_000L)
             .setContentIntent(open)
             .setFullScreenIntent(open, true)
             .addAction(0, "Trả lời", answer)
@@ -240,6 +244,8 @@ class CallService : InCallService() {
      */
     private fun updateOngoing() {
         val c = CallHolder.current()
+        // Thông báo "Cuộc gọi đến" chỉ tồn tại khi đang đổ chuông; hết đổ chuông / hết cuộc gọi thì gỡ
+        if (c == null || c.state != Call.STATE_RINGING) cancelNotif()
         // Chưa có cuộc gọi, đang đổ chuông (đã có thông báo cuộc gọi đến) hoặc đã kết thúc: không hiện
         if (c == null || c.state == Call.STATE_RINGING ||
             c.state == Call.STATE_DISCONNECTED || c.state == Call.STATE_DISCONNECTING

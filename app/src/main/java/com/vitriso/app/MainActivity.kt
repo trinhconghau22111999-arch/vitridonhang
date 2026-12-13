@@ -464,10 +464,22 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         purgeOldTracking()
+        clearStaleCallNotifications()
         SyncService.ensure(applicationContext)
         map.onResume()
         if (hasPerm()) watch.start()
         btnDefault.visibility = if (isDefaultForTel()) View.GONE else View.VISIBLE
+    }
+
+    /** Dọn thông báo cuộc gọi bị kẹt: cuộc gọi đã kết thúc mà thông báo "Cuộc gọi đến" / "Đang gọi" còn treo. */
+    private fun clearStaleCallNotifications() {
+        if (CallHolder.calls.isNotEmpty()) return
+        try {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+            nm.cancel(CallService.NOTIF_ID)
+            nm.cancel(CallService.ONGOING_ID)
+        } catch (_: Exception) {
+        }
     }
 
     override fun onPause() {
