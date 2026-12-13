@@ -39,6 +39,8 @@ class CallHistoryActivity : AppCompatActivity() {
     private lateinit var list: LinearLayout
     private var recs: List<CallRecIndex.Rec> = emptyList()
     private var number: String? = null
+    private var all: List<Entry> = emptyList()
+    private var query: String = ""
 
     private val permLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
@@ -84,7 +86,45 @@ class CallHistoryActivity : AppCompatActivity() {
         back.background = bb
         back.elevation = dp(4).toFloat()
         back.setOnClickListener { finish() }
-        root.addView(back, LinearLayout.LayoutParams(dp(48), dp(48)))
+        if (number == null) {
+            val top = LinearLayout(this)
+            top.orientation = LinearLayout.HORIZONTAL
+            top.gravity = Gravity.CENTER_VERTICAL
+            top.addView(back, LinearLayout.LayoutParams(dp(48), dp(48)))
+
+            // Ô nhập số để lọc lịch sử cuộc gọi
+            val et = android.widget.EditText(this)
+            et.hint = "Nhập số để tìm lịch sử"
+            et.setHintTextColor(Color.GRAY)
+            et.setTextColor(Color.BLACK)
+            et.textSize = 16f
+            et.setSingleLine(true)
+            et.inputType = android.text.InputType.TYPE_CLASS_PHONE
+            et.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+            et.setPadding(dp(16), 0, dp(16), 0)
+            val eb = GradientDrawable()
+            eb.setColor(Color.WHITE)
+            eb.cornerRadius = dp(24).toFloat()
+            et.background = eb
+            et.addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+                override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(s: android.text.Editable?) {
+                    query = (s?.toString() ?: "").filter { it.isDigit() }
+                    render(filtered())
+                }
+            })
+            val elp = LinearLayout.LayoutParams(0, dp(48), 1f)
+            elp.marginStart = dp(12)
+            top.addView(et, elp)
+            root.addView(top, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            window.setSoftInputMode(
+                android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN or
+                    android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+            )
+        } else {
+            root.addView(back, LinearLayout.LayoutParams(dp(48), dp(48)))
+        }
 
         val sv = ScrollView(this)
         list = LinearLayout(this)
@@ -133,7 +173,7 @@ class CallHistoryActivity : AppCompatActivity() {
                 return@Thread
             }
             recs = CallRecIndex.all(this)
-            runOnUiThread { render(out) }
+            runOnUiThread { all = out; render(filtered()) }
         }.start()
     }
 
@@ -171,13 +211,25 @@ class CallHistoryActivity : AppCompatActivity() {
     private fun fmtDur(s: Long): String =
         if (s >= 60) "${s / 60} phút ${s % 60} giây" else "$s giây"
 
+    /** Lọc theo số đã gõ (khớp một phần, bỏ qua dấu cách/+; 0xxx khớp cả +84xxx). */
+    private fun filtered(): List<Entry> {
+        val q = query
+        if (q.isEmpty()) return all
+        val alt = if (q.startsWith("0")) "84" + q.substring(1) else null
+        return all.filter { e ->
+            val d = e.raw.filter { it.isDigit() }
+            val norm = Phone.normalize(e.raw) ?: d
+            d.contains(q) || norm.contains(q) || (alt != null && d.contains(alt))
+        }
+    }
+
     private fun render(items: List<Entry>) {
         list.removeAllViews()
         val n = number
         if (n != null) renderHeader(n)
         if (items.isEmpty()) {
             val tv = TextView(this)
-            tv.text = "Chưa có cuộc gọi nào"
+            tv.text = if (query.isNotEmpty()) "Không tìm thấy cuộc gọi nào" else "Chưa có cuộc gọi nào"
             tv.textSize = 16f
             tv.setPadding(dp(8), dp(20), dp(8), dp(20))
             list.addView(tv)
