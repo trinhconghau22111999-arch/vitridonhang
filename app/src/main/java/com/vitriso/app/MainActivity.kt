@@ -1263,7 +1263,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** Gõ # rồi bấm Tìm: trang trắng chỉ có một nút Lưu vị trí (không số điện thoại, có thể kèm ảnh). */
+    /** Gõ # rồi bấm Tìm: trang trắng chỉ có nút Lưu vị trí và nút Đóng (không số điện thoại, có thể kèm ảnh). */
     private fun showNoPhonePage() {
         noPhoneMode = true
         unsavedPhone = null
@@ -1271,7 +1271,7 @@ class MainActivity : AppCompatActivity() {
         tvUnsavedNum.visibility = View.GONE
         callRow.visibility = View.GONE
         btnUnsavedSms.visibility = View.GONE
-        btnUnsavedClose.visibility = View.GONE
+        btnUnsavedClose.visibility = View.VISIBLE
         topPanel.visibility = View.GONE
         btnZoom.visibility = View.GONE
         infoRow.visibility = View.GONE
