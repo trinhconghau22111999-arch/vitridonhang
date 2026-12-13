@@ -1867,6 +1867,8 @@ class MainActivity : AppCompatActivity() {
         syncRow.textSize = 16f
         syncRow.setPadding(0, dp(8), 0, dp(6))
         syncRow.setOnClickListener { dlg?.dismiss(); showSyncDialog() }
+        // Ẩn mục Đồng bộ khỏi Cài đặt (đồng bộ nền vẫn tự chạy); muốn hiện lại thì đổi GONE thành VISIBLE
+        syncRow.visibility = View.GONE
         box.addView(syncRow)
 
         // Nút tải bản đồ đã ẩn sau khi tải xong: muốn tải thêm khu vực khác thì bấm ở đây
