@@ -162,7 +162,7 @@ class CallHistoryActivity : AppCompatActivity() {
                     ),
                     null, null, CallLog.Calls.DATE + " DESC"
                 )?.use { c ->
-                    while (c.moveToNext() && out.size < 500) {
+                    while (c.moveToNext()) {
                         val raw = c.getString(0) ?: ""
                         if (number != null && Phone.normalize(raw) != number) continue
                         out.add(Entry(raw, c.getLong(1), c.getInt(2), c.getLong(3)))
@@ -214,7 +214,8 @@ class CallHistoryActivity : AppCompatActivity() {
     /** Lọc theo số đã gõ (khớp một phần, bỏ qua dấu cách/+; 0xxx khớp cả +84xxx). */
     private fun filtered(): List<Entry> {
         val q = query
-        if (q.isEmpty()) return all
+        // Không tìm: chỉ hiện 500 cuộc gần nhất cho nhẹ; có gõ số: tìm trong toàn bộ nhật ký
+        if (q.isEmpty()) return if (number == null) all.take(500) else all
         val alt = if (q.startsWith("0")) "84" + q.substring(1) else null
         return all.filter { e ->
             val d = e.raw.filter { it.isDigit() }
