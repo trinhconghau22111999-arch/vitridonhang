@@ -31,6 +31,7 @@ class DialerActivity : AppCompatActivity() {
 
     private lateinit var tvNumber: TextView
     private lateinit var tvName: TextView
+    private lateinit var nameScroll: android.widget.HorizontalScrollView
     private var askedContacts = false
     private val sb = StringBuilder()
     private var pendingNumber: String? = null
@@ -98,10 +99,21 @@ class DialerActivity : AppCompatActivity() {
         tvName.gravity = Gravity.CENTER
         tvName.setTextColor(Color.parseColor("#2E7D32"))
         tvName.setTypeface(tvName.typeface, android.graphics.Typeface.BOLD)
-        tvName.maxLines = 1
-        tvName.ellipsize = android.text.TextUtils.TruncateAt.END
-        root.addView(
+        // Một dòng, không cắt chữ: thu nhỏ chữ trước, nếu vẫn dài thì vuốt ngang để xem hết
+        tvName.setSingleLine(true)
+        tvName.ellipsize = null
+        tvName.setHorizontallyScrolling(true)
+        nameScroll = android.widget.HorizontalScrollView(this)
+        nameScroll.isHorizontalScrollBarEnabled = false
+        nameScroll.overScrollMode = View.OVER_SCROLL_NEVER
+        nameScroll.addView(
             tvName,
+            android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        root.addView(
+            nameScroll,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40))
         )
 
@@ -227,7 +239,43 @@ class DialerActivity : AppCompatActivity() {
 
     private fun show() {
         tvNumber.text = sb.toString()
-        tvName.text = contactName(sb.toString()) ?: ""
+        showName(contactName(sb.toString()) ?: "")
+    }
+
+    /** Tên dài: thu nhỏ chữ (22sp → 14sp) cho vừa 1 dòng; vẫn dài thì để 14sp và cho vuốt ngang. */
+    private fun showName(name: String) {
+        tvName.text = name
+        nameScroll.scrollTo(0, 0)
+        val lp = tvName.layoutParams as android.widget.FrameLayout.LayoutParams
+        if (name.isEmpty()) {
+            lp.width = ViewGroup.LayoutParams.MATCH_PARENT
+            tvName.layoutParams = lp
+            return
+        }
+        nameScroll.post {
+            val avail = nameScroll.width - nameScroll.paddingLeft - nameScroll.paddingRight
+            if (avail <= 0) return@post
+            val paint = android.text.TextPaint(tvName.paint)
+            paint.typeface = tvName.typeface
+            var size = 22f
+            val min = 14f
+            val d = resources.displayMetrics.scaledDensity
+            paint.textSize = size * d
+            while (paint.measureText(name) > avail && size > min) {
+                size -= 1f
+                paint.textSize = size * d
+            }
+            tvName.textSize = size
+            if (paint.measureText(name) > avail) {
+                // vẫn quá dài: rộng đúng bằng chữ, canh trái để vuốt xem hết
+                lp.width = ViewGroup.LayoutParams.WRAP_CONTENT
+                tvName.gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            } else {
+                lp.width = ViewGroup.LayoutParams.MATCH_PARENT
+                tvName.gravity = Gravity.CENTER
+            }
+            tvName.layoutParams = lp
+        }
     }
 
     /** Xin quyền đọc danh bạ một lần để hiện tên người đã lưu số này. */
