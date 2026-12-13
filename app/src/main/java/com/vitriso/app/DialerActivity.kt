@@ -382,7 +382,7 @@ class DialerActivity : AppCompatActivity() {
 
     private fun openLocation() {
         val n = sb.toString()
-        if (Phone.normalize(n) == null) {
+        if (n.trim() != "#" && Phone.normalize(n) == null) {
             Toast.makeText(this, "Nhập đủ số điện thoại để xem vị trí", Toast.LENGTH_SHORT).show()
             return
         }

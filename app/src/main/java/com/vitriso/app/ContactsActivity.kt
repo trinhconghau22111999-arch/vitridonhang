@@ -143,7 +143,7 @@ class ContactsActivity : AppCompatActivity() {
                 val tv = row.tag as Array<TextView>
                 val p = shown[position]
                 tv[0].text = p.name
-                tv[1].text = "☎ ${p.phone}"
+                tv[1].text = if (Phone.isNoPhone(p.phone)) "Không có số" else "☎ ${p.phone}"
                 return row
             }
         }

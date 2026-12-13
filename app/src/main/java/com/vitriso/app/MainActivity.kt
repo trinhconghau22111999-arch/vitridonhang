@@ -166,6 +166,11 @@ class MainActivity : AppCompatActivity() {
     private var shooting = false
     private lateinit var unsavedPage: LinearLayout
     private lateinit var tvUnsavedNum: TextView
+    private lateinit var unsavedTitle: TextView
+    private lateinit var btnUnsavedSms: Button
+    private lateinit var btnUnsavedClose: Button
+    /** Trang "chỉ có nút Lưu vị trí" mở bằng cách gõ # rồi bấm Tìm (vị trí không có số). */
+    private var noPhoneMode = false
     private var unsavedPhone: String? = null
     /** Hàng nút Gọi của trang "Số này chưa lưu vị trí": một nút, hoặc Gọi SIM 1 / SIM 2 nếu máy hai SIM. */
     private lateinit var callRow: LinearLayout
@@ -928,6 +933,7 @@ class MainActivity : AppCompatActivity() {
         tvT.textSize = 18f
         tvT.setTextColor(Color.GRAY)
         tvT.gravity = Gravity.CENTER
+        unsavedTitle = tvT
         unsavedPage.addView(tvT)
         tvUnsavedNum = TextView(this)
         tvUnsavedNum.textSize = 34f
@@ -962,7 +968,8 @@ class MainActivity : AppCompatActivity() {
             return b
         }
         unsavedPage.addView(bigBtn("Lưu vị trí", Color.parseColor("#1565C0")) {
-            val n = unsavedPhone
+            // Chế độ không số: mỗi lần bấm là một vị trí mới với mã riêng
+            val n = if (noPhoneMode) Phone.newNoPhoneKey { db.getPlace(it) != null } else unsavedPhone
             hideUnsavedPage()
             if (n != null) startSaveFlow(n)
         })
@@ -973,10 +980,12 @@ class MainActivity : AppCompatActivity() {
         callRow.layoutParams = lpCallRow
         unsavedPage.addView(callRow)
         refreshCallButtons()
-        unsavedPage.addView(bigBtn("💬 Nhắn tin", Color.parseColor("#00838F")) {
+        btnUnsavedSms = bigBtn("💬 Nhắn tin", Color.parseColor("#00838F")) {
             unsavedPhone?.let { sendSmsTo(it) }
-        })
+        }
+        unsavedPage.addView(btnUnsavedSms)
         val bClose = Button(this)
+        btnUnsavedClose = bClose
         bClose.text = "Đóng"
         bClose.isAllCaps = false
         bClose.setOnClickListener { hideUnsavedPage() }
@@ -1228,6 +1237,10 @@ class MainActivity : AppCompatActivity() {
     private fun normalize(raw: String): String? = Phone.normalize(raw)
 
     private fun handleText(raw: String) {
+        if (raw.trim() == "#") {
+            showNoPhonePage()
+            return
+        }
         val phone = normalize(raw)
         if (phone == null) {
             toast("Không tìm thấy số điện thoại hợp lệ")
@@ -1250,7 +1263,28 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** Gõ # rồi bấm Tìm: trang trắng chỉ có một nút Lưu vị trí (không số điện thoại, có thể kèm ảnh). */
+    private fun showNoPhonePage() {
+        noPhoneMode = true
+        unsavedPhone = null
+        unsavedTitle.visibility = View.GONE
+        tvUnsavedNum.visibility = View.GONE
+        callRow.visibility = View.GONE
+        btnUnsavedSms.visibility = View.GONE
+        btnUnsavedClose.visibility = View.GONE
+        topPanel.visibility = View.GONE
+        btnZoom.visibility = View.GONE
+        infoRow.visibility = View.GONE
+        unsavedPage.visibility = View.VISIBLE
+    }
+
     private fun showUnsavedPage(phone: String) {
+        noPhoneMode = false
+        unsavedTitle.visibility = View.VISIBLE
+        tvUnsavedNum.visibility = View.VISIBLE
+        callRow.visibility = View.VISIBLE
+        btnUnsavedSms.visibility = View.VISIBLE
+        btnUnsavedClose.visibility = View.VISIBLE
         unsavedPhone = phone
         tvUnsavedNum.text = phone
         topPanel.visibility = View.GONE
@@ -2183,15 +2217,15 @@ class MainActivity : AppCompatActivity() {
         box.addView(iv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(180)))
 
         AlertDialog.Builder(this)
-            .setTitle("Lưu vị trí cho $phone")
+            .setTitle(if (Phone.isNoPhone(phone)) "Lưu vị trí (không có số)" else "Lưu vị trí cho $phone")
             .setView(box)
             .setPositiveButton("Lưu") { _, _ ->
                 saveDlgPhone = null
-                val name = et.text.toString().trim().ifEmpty { phone }
+                val name = et.text.toString().trim().ifEmpty { Phone.defaultName(phone) }
                 val photo = if (file.exists()) file.name else null
                 val p = Place(phone, name, loc.latitude, loc.longitude, photo)
                 if (db.insertPlace(p)) {
-                    saveToContacts(name, phone)
+                    if (!Phone.isNoPhone(phone)) saveToContacts(name, phone)
                     db.markVisit(phone, today())
                     invalidateRoute()
                     showPlace(p)
@@ -2453,7 +2487,7 @@ class MainActivity : AppCompatActivity() {
         val newTitle = if (p != null) "📍 ${p.name}" else ""
         if (tvTitle.text.toString() != newTitle) (tvTitle.parent as? View)?.scrollTo(0, 0)
         tvTitle.text = newTitle
-        tvPhone.text = if (p != null) "☎ ${p.phone}" else ""
+        tvPhone.text = if (p != null) (if (Phone.isNoPhone(p.phone)) "Không có số điện thoại" else "☎ ${p.phone}") else ""
         phoneRow.visibility = if (p != null) View.VISIBLE else View.GONE
         nameRowView.visibility = if (p != null) View.VISIBLE else View.GONE
         if (p != null) {
@@ -2477,7 +2511,7 @@ class MainActivity : AppCompatActivity() {
                 }) + "\n")
             val numsInfo = savedNumbers()
             order.forEachIndexed { i, pl ->
-                add("${numsInfo[pl.phone] ?: (i + 1)}. ${pl.name} (${pl.phone}) +${fmtDist(legs[i])}\n")
+                add("${numsInfo[pl.phone] ?: (i + 1)}. ${pl.name}${if (Phone.isNoPhone(pl.phone)) "" else " (${pl.phone})"} +${fmtDist(legs[i])}\n")
             }
         }
         tvInfo.text = ssb
@@ -2512,6 +2546,10 @@ class MainActivity : AppCompatActivity() {
     /** Bấm Gọi: mở trang bàn phím đã nhập sẵn số; muốn gọi phải bấm phím gọi trong trang đó. */
     private fun callSelected() {
         val p = selected ?: return
+        if (Phone.isNoPhone(p.phone)) {
+            toast("Vị trí này không có số điện thoại")
+            return
+        }
         val i = Intent(this, DialerActivity::class.java)
         i.data = Uri.fromParts("tel", p.phone, null)
         startActivity(i)
@@ -2530,9 +2568,9 @@ class MainActivity : AppCompatActivity() {
             .setTitle("Sửa tên vị trí")
             .setView(box)
             .setPositiveButton("Lưu") { _, _ ->
-                val name = et.text.toString().trim().ifEmpty { p.phone }
+                val name = et.text.toString().trim().ifEmpty { if (Phone.isNoPhone(p.phone)) p.name else p.phone }
                 db.updateName(p.phone, name)
-                saveToContacts(name, p.phone)
+                if (!Phone.isNoPhone(p.phone)) saveToContacts(name, p.phone)
                 val np = p.copy(name = name)
                 selected = np
                 routeOrder = routeOrder?.map { if (it.phone == p.phone) np else it }
@@ -3081,7 +3119,7 @@ class MainActivity : AppCompatActivity() {
     private fun confirmDeletePlace(p: Place, after: () -> Unit) {
         AlertDialog.Builder(this)
             .setTitle("Xoá vị trí?")
-            .setMessage("${p.name} – ${p.phone}\n\nẢnh và mã vận đơn của vị trí này cũng sẽ bị xoá. Không khôi phục được.")
+            .setMessage("${p.name}${if (Phone.isNoPhone(p.phone)) "" else " – ${p.phone}"}\n\nẢnh và mã vận đơn của vị trí này cũng sẽ bị xoá. Không khôi phục được.")
             .setPositiveButton("Xoá") { _, _ ->
                 deletePlace(p)
                 after()
