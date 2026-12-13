@@ -934,6 +934,19 @@ class MainActivity : AppCompatActivity() {
         tvUnsavedNum.setTextColor(Color.BLACK)
         tvUnsavedNum.gravity = Gravity.CENTER
         tvUnsavedNum.setPadding(0, dp(12), 0, dp(40))
+        // Chạm 2 lần vào dãy số để sao chép
+        val copyNumDetector = android.view.GestureDetector(this, object : android.view.GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: android.view.MotionEvent): Boolean = true
+            override fun onDoubleTap(e: android.view.MotionEvent): Boolean {
+                val num = unsavedPhone ?: tvUnsavedNum.text.toString()
+                if (num.isEmpty()) return true
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("so dien thoai", num))
+                toast("Đã sao chép số $num")
+                return true
+            }
+        })
+        tvUnsavedNum.setOnTouchListener { _, ev -> copyNumDetector.onTouchEvent(ev) }
         unsavedPage.addView(tvUnsavedNum)
         fun bigBtn(label: String, color: Int, onClick: () -> Unit): Button {
             val b = Button(this)
