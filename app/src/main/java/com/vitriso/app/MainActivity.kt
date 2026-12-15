@@ -616,7 +616,7 @@ class MainActivity : AppCompatActivity() {
         }
         val c = map.mapCenter
         val center = at ?: GeoPoint(c.latitude, c.longitude)
-        val radii = intArrayOf(3, 5, 10) // km
+        val radii = intArrayOf(3, 5, 10, 20) // km
         val labels = radii.map { r ->
             val n = TileDownloader.count(center.latitude, center.longitude, r, zMinOff, zMaxOff)
             val mins = n * 0.3 / 60
