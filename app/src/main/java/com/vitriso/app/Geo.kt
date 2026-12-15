@@ -30,15 +30,21 @@ object Geo {
  * Trả về thứ tự các chỉ số điểm (0..n-1).
  */
 object Tsp {
-    fun solve(d: Array<DoubleArray>): IntArray {
-        val n = d.size - 1
+    /**
+     * d[0] = điểm xuất phát, d[1..n] = các điểm giao.
+     * [closed] = true: d có thêm nút CUỐI (d[n+1]) là điểm kết thúc cố định; tuyến đi từ nút 0,
+     * qua hết các điểm giao rồi về nút kết thúc (tuyến vòng). Trả về thứ tự các điểm giao (0..n-1).
+     */
+    fun solve(d: Array<DoubleArray>, closed: Boolean = false): IntArray {
+        val n = d.size - (if (closed) 2 else 1)
+        val end = if (closed) d.size - 1 else -1
         if (n <= 0) return IntArray(0)
         if (n == 1) return intArrayOf(0)
-        return if (n <= 15) heldKarp(d, n) else heuristic(d, n)
+        return if (n <= 15) heldKarp(d, n, end) else heuristic(d, n, end)
     }
 
     // Tối ưu tuyệt đối (quy hoạch động Held-Karp)
-    private fun heldKarp(d: Array<DoubleArray>, n: Int): IntArray {
+    private fun heldKarp(d: Array<DoubleArray>, n: Int, end: Int): IntArray {
         val full = (1 shl n) - 1
         val inf = Double.MAX_VALUE / 4
         val dp = Array(1 shl n) { DoubleArray(n) { inf } }
@@ -60,8 +66,9 @@ object Tsp {
                 }
             }
         }
+        fun fin(j: Int) = dp[full][j] + (if (end >= 0) d[j + 1][end] else 0.0)
         var best = 0
-        for (j in 1 until n) if (dp[full][j] < dp[full][best]) best = j
+        for (j in 1 until n) if (fin(j) < fin(best)) best = j
         val order = IntArray(n)
         var mask = full
         var j = best
@@ -74,9 +81,10 @@ object Tsp {
         return order
     }
 
-    private fun cost(d: Array<DoubleArray>, o: List<Int>): Double {
+    private fun cost(d: Array<DoubleArray>, o: List<Int>, end: Int): Double {
         var c = d[0][o[0] + 1]
         for (i in 0 until o.size - 1) c += d[o[i] + 1][o[i + 1] + 1]
+        if (end >= 0) c += d[o[o.size - 1] + 1][end]
         return c
     }
 
@@ -104,8 +112,8 @@ object Tsp {
     }
 
     /** Cải tiến tuyến bằng 2-opt (đảo đoạn) và Or-opt (dời một điểm) cho tới khi không giảm được nữa. */
-    private fun improve(d: Array<DoubleArray>, n: Int, o: ArrayList<Int>): ArrayList<Int> {
-        var best = cost(d, o)
+    private fun improve(d: Array<DoubleArray>, n: Int, o: ArrayList<Int>, end: Int): ArrayList<Int> {
+        var best = cost(d, o, end)
         var improved = true
         var rounds = 0
         while (improved && rounds < 300) {
@@ -114,7 +122,7 @@ object Tsp {
             for (i in 0 until n - 1) {
                 for (j in i + 1 until n) {
                     o.subList(i, j + 1).reverse()
-                    val c = cost(d, o)
+                    val c = cost(d, o, end)
                     if (c < best - 1e-9) {
                         best = c
                         improved = true
@@ -128,7 +136,7 @@ object Tsp {
                     if (p == i) continue
                     val x = o.removeAt(i)
                     o.add(p, x)
-                    val c = cost(d, o)
+                    val c = cost(d, o, end)
                     if (c < best - 1e-9) {
                         best = c
                         improved = true
@@ -143,13 +151,13 @@ object Tsp {
     }
 
     // Nhiều điểm: thử nhiều điểm xuất phát (6 điểm gần vị trí hiện tại nhất), giữ tuyến ngắn nhất
-    private fun heuristic(d: Array<DoubleArray>, n: Int): IntArray {
+    private fun heuristic(d: Array<DoubleArray>, n: Int, end: Int): IntArray {
         val starts = (0 until n).sortedBy { d[0][it + 1] }.take(6)
         var bestOrder: ArrayList<Int>? = null
         var bestCost = Double.MAX_VALUE
         for (s in starts) {
-            val o = improve(d, n, greedy(d, n, s))
-            val c = cost(d, o)
+            val o = improve(d, n, greedy(d, n, s), end)
+            val c = cost(d, o, end)
             if (c < bestCost) {
                 bestCost = c
                 bestOrder = o
