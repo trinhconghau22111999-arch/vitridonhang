@@ -571,11 +571,11 @@ class MainActivity : AppCompatActivity() {
         btnSaveMap.visibility = if (TileDownloader.running || !doneOnce) View.VISIBLE else View.GONE
     }
 
-    private fun startOfflineJob(lat: Double, lon: Double, rKm: Int) {
+    private fun startOfflineJob(lat: Double, lon: Double, rKm: Int, zMax: Int = zMaxOff) {
         val sp = getSharedPreferences("offline_map", MODE_PRIVATE)
-        sp.edit().putString("job", "$lat,$lon,$rKm").apply()
+        sp.edit().putString("job", "$lat,$lon,$rKm,$zMax").apply()
         val ua = Configuration.getInstance().userAgentValue
-        TileDownloader.start(lat, lon, rKm, zMinOff, zMaxOff, osmSource, ua) { completed ->
+        TileDownloader.start(lat, lon, rKm, zMinOff, zMax, osmSource, ua) { completed ->
             // xong thì xóa việc dở; người dùng dừng cũng xóa; app bị tắt giữa chừng thì còn lại để tải tiếp
             if (completed || !TileDownloader.running) sp.edit().remove("job").apply()
             runOnUiThread {
@@ -593,12 +593,13 @@ class MainActivity : AppCompatActivity() {
         if (TileDownloader.running) { uiHandler.post(dlTicker); return }
         val job = getSharedPreferences("offline_map", MODE_PRIVATE).getString("job", null) ?: return
         val p = job.split(",")
-        if (p.size != 3) return
+        if (p.size !in 3..4) return
         val lat = p[0].toDoubleOrNull() ?: return
         val lon = p[1].toDoubleOrNull() ?: return
         val r = p[2].toIntOrNull() ?: return
+        val zMax = p.getOrNull(3)?.toIntOrNull() ?: zMaxOff
         toast("Tiếp tục tải bản đồ đang dở")
-        startOfflineJob(lat, lon, r)
+        startOfflineJob(lat, lon, r, zMax)
     }
 
     /** Tải sẵn ô bản đồ quanh tâm màn hình vào máy để dùng khi mạng yếu / không có mạng. */
@@ -616,17 +617,19 @@ class MainActivity : AppCompatActivity() {
         }
         val c = map.mapCenter
         val center = at ?: GeoPoint(c.latitude, c.longitude)
-        val radii = intArrayOf(3, 5, 10, 20) // km
-        val labels = radii.map { r ->
-            val n = TileDownloader.count(center.latitude, center.longitude, r, zMinOff, zMaxOff)
+        // (bán kính km, zoom tối đa): 4 mức thường (nét tới ~6x) + 2 mức "chi tiết cao" zoom 18 (nét tới 25x)
+        val opts = listOf(3 to zMaxOff, 5 to zMaxOff, 10 to zMaxOff, 20 to zMaxOff, 3 to 18, 5 to 18)
+        val labels = opts.map { (r, zm) ->
+            val n = TileDownloader.count(center.latitude, center.longitude, r, zMinOff, zm)
             val mins = n * 0.3 / 60
-            "Bán kính $r km  (~$n ô ảnh, khoảng ${n * 15 / 1024 + 1} MB, ~${mins.toInt() + 1} phút)"
+            val head = if (zm > zMaxOff) "Chi tiết cao (nét tới 25x): $r km" else "Bán kính $r km"
+            "$head  (~$n ô ảnh, khoảng ${n * 15 / 1024 + 1} MB, ~${mins.toInt() + 1} phút)"
         }.toTypedArray()
         AlertDialog.Builder(this)
             .setTitle(if (firstRun) "Tải bản đồ quanh vị trí của bạn về máy?" else "Lưu bản đồ quanh giữa màn hình")
             .setItems(labels) { _, i ->
                 toast("Đang tải chậm theo giới hạn OSM, cứ để app chạy, tắt app thì lần sau mở sẽ tự tải tiếp")
-                startOfflineJob(center.latitude, center.longitude, radii[i])
+                startOfflineJob(center.latitude, center.longitude, opts[i].first, opts[i].second)
             }
             .setNegativeButton(if (firstRun) "Để sau" else "Hủy", null)
             .show()
