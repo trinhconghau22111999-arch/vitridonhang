@@ -618,7 +618,7 @@ class MainActivity : AppCompatActivity() {
         val c = map.mapCenter
         val center = at ?: GeoPoint(c.latitude, c.longitude)
         // (bán kính km, zoom tối đa): 4 mức thường (nét tới ~6x) + 2 mức "chi tiết cao" zoom 18 (nét tới 25x)
-        val opts = listOf(3 to zMaxOff, 5 to zMaxOff, 10 to zMaxOff, 20 to zMaxOff, 3 to 18, 5 to 18)
+        val opts = listOf(3 to zMaxOff, 5 to zMaxOff, 10 to zMaxOff, 20 to zMaxOff, 3 to 18, 5 to 18, 10 to 18, 20 to 18)
         val labels = opts.map { (r, zm) ->
             val n = TileDownloader.count(center.latitude, center.longitude, r, zMinOff, zm)
             val mins = n * 0.3 / 60
