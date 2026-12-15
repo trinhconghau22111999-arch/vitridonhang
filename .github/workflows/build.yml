@@ -59,6 +59,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "v${VER}" "ViTriSo-v${VER}.apk" "ViTriSo.apk" \
-            --title "Vị Trí Số v${VER}" \
+            --title "Trợ lý GHN v${VER}" \
             --notes "Bản build số ${{ github.run_number }} từ commit ${{ github.sha }}" \
             --target "${{ github.sha }}"

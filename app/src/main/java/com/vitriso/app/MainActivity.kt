@@ -347,7 +347,7 @@ class MainActivity : AppCompatActivity() {
             val coarse = res[Manifest.permission.ACCESS_COARSE_LOCATION] == true
             if (!fine && coarse) {
                 toast(
-                    "Máy chỉ cấp vị trí gần đúng. Vào Cài đặt > Ứng dụng > Vị Trí Số > Quyền > Vị trí, " +
+                    "Máy chỉ cấp vị trí gần đúng. Vào Cài đặt > Ứng dụng > Trợ lý GHN > Quyền > Vị trí, " +
                         "bật \"Dùng vị trí chính xác\"."
                 )
             } else if (!fine) {
@@ -2170,7 +2170,7 @@ class MainActivity : AppCompatActivity() {
     /** Mở trình cài đặt của hệ thống để cài đè lên bản đang dùng. */
     private fun installApk(file: File) {
         if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
-            toast("Hãy cho phép Vị Trí Số cài ứng dụng, rồi bấm Cập nhật lại")
+            toast("Hãy cho phép Trợ lý GHN cài ứng dụng, rồi bấm Cập nhật lại")
             startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
             return
         }
@@ -2922,8 +2922,8 @@ class MainActivity : AppCompatActivity() {
         AlertDialog.Builder(this)
             .setTitle("Chưa đặt được")
             .setMessage(
-                "Máy chưa đặt Vị Trí Số làm app gọi mặc định. Bạn có thể đặt bằng tay: " +
-                    "mở Ứng dụng mặc định > Ứng dụng điện thoại, rồi chọn Vị Trí Số."
+                "Máy chưa đặt Trợ lý GHN làm app gọi mặc định. Bạn có thể đặt bằng tay: " +
+                    "mở Ứng dụng mặc định > Ứng dụng điện thoại, rồi chọn Trợ lý GHN."
             )
             .setPositiveButton("Mở cài đặt") { _, _ -> openDefaultAppsSettings() }
             .setNegativeButton("Để sau", null)
@@ -2965,7 +2965,7 @@ class MainActivity : AppCompatActivity() {
         AlertDialog.Builder(this)
             .setTitle("Đặt làm app gọi mặc định")
             .setMessage(
-                "Vị Trí Số sẽ nhận và hiển thị mọi cuộc gọi đến và đi (nghe, từ chối, kết thúc, " +
+                "Trợ lý GHN sẽ nhận và hiển thị mọi cuộc gọi đến và đi (nghe, từ chối, kết thúc, " +
                     "tắt tiếng, loa ngoài). Bạn đổi lại app gọi khác bất cứ lúc nào trong " +
                     "Cài đặt > Ứng dụng > Ứng dụng mặc định > Ứng dụng điện thoại."
             )

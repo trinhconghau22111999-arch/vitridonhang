@@ -1,4 +1,4 @@
-# Vị Trí Số
+# Trợ lý GHN
 
 ## Tải và cập nhật
 - Link tải bản mới nhất (cố định, không đổi): https://github.com/trinhconghau22111999-arch/vitridonhang/releases/latest/download/ViTriSo.apk
@@ -26,7 +26,7 @@ Không đổi keystore và ID này, nếu không APK mới sẽ không cài đè
 - Nút **Bàn phím** mở trang gọi điện: bàn phím số, nút **Gọi**, nút **Vị trí** (xem vị trí của số đang nhập), giữ nút 0 để nhập +, giữ nút xóa để xóa hết.
 - Bấm **Đặt làm app gọi mặc định** -> chọn đồng ý trong hộp hệ thống. Từ đó mọi cuộc gọi đi / đến đi qua app
   và dùng **màn hình cuộc gọi của app**, bố cục giống màn hình gọi của máy (trả lời, từ chối, kết thúc, im lặng, loa ngoài, giữ).
-- Bấm vào số điện thoại ở bất kỳ app nào sẽ vào thẳng Vị Trí Số. Nút **Gọi** trong app gọi qua hệ thống.
+- Bấm vào số điện thoại ở bất kỳ app nào sẽ vào thẳng Trợ lý GHN. Nút **Gọi** trong app gọi qua hệ thống.
 - Muốn đổi lại: Cài đặt > Ứng dụng > Ứng dụng mặc định > Ứng dụng điện thoại.
 
 ## Khi bấm vào một số điện thoại
@@ -41,7 +41,7 @@ Không đổi keystore và ID này, nếu không APK mới sẽ không cài đè
 
 ## Cách dùng
 - Bấm nút gọi (biểu tượng điện thoại xanh) hoặc bấm vào một số điện thoại ở bất kỳ app nào -> hộp chọn hiện ra
-  gồm app gọi và **Vị Trí Số (lưu vị trí)**. Chọn **Chỉ một lần** để lần sau vẫn được chọn lại.
+  gồm app gọi và **Trợ lý GHN (lưu vị trí)**. Chọn **Chỉ một lần** để lần sau vẫn được chọn lại.
 - Bôi chọn một số điện thoại ở bất kỳ app nào (trình duyệt, tin nhắn, ghi chú...) -> trên thanh công cụ
   chọn chữ bấm **Lưu vị trí** (có thể nằm trong dấu ba chấm) -> app mở ra.
   - Số mới: nhập tên vị trí, bấm Lưu (lưu vị trí GPS hiện tại, vĩnh viễn, mỗi số chỉ một lần).
