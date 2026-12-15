@@ -29,7 +29,7 @@ object TileDownloader {
     private const val BASE_DELAY_MS = 400L
     private const val MAX_DELAY_MS = 3000L
     private const val MAX_BACKOFF_MS = 10 * 60 * 1000L
-    private const val EXPIRE_MS = 90L * 24 * 3600 * 1000
+    private const val EXPIRE_MS = 3650L * 24 * 3600 * 1000 // ~10 năm
 
     @Volatile
     var total = 0

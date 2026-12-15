@@ -388,14 +388,16 @@ class MainActivity : AppCompatActivity() {
         }
         val cfg = Configuration.getInstance()
         cfg.userAgentValue = packageName // giống bản #42 (chạy bản đồ bình thường)
-        val base = File(cacheDir, "osmdroid") // giống bản #42: dùng lại ô ảnh đã lưu của nguồn Mapnik
+        // Bản đồ offline lưu ở filesDir (không bị Android tự dọn khi đầy bộ nhớ / không mất khi "Xóa bộ nhớ đệm")
+        val base = File(filesDir, "osmdroid")
+        migrateOfflineMapCache(File(cacheDir, "osmdroid"), base)
         cfg.osmdroidBasePath = base
         cfg.osmdroidTileCache = File(base, "tiles")
         // Cache ảnh bản đồ lớn; máy chủ OSM chỉ cho tối đa 2 kết nối tải ô song song,
         // vượt quá sẽ bị chặn (HTTP 429/403) -> bản đồ chỉ còn nền lưới xám
-        cfg.tileFileSystemCacheMaxBytes = 1500L * 1024 * 1024
-        cfg.tileFileSystemCacheTrimBytes = 1300L * 1024 * 1024
-        cfg.expirationOverrideDuration = 90L * 24 * 3600 * 1000 // ô ảnh đã lưu dùng 90 ngày, không tải lại liên tục
+        cfg.tileFileSystemCacheMaxBytes = 3000L * 1024 * 1024
+        cfg.tileFileSystemCacheTrimBytes = 2700L * 1024 * 1024
+        cfg.expirationOverrideDuration = OFFLINE_TILE_TTL_MS // ô ảnh đã lưu dùng ~10 năm (gần như vĩnh viễn)
         cfg.tileDownloadThreads = 2
         cfg.tileFileSystemThreads = 8
 
@@ -531,6 +533,29 @@ class MainActivity : AppCompatActivity() {
 
     /** Chỉ dùng 1 nguồn: bản đồ OSM chuẩn. */
     private val osmSource: OnlineTileSourceBase = TileSourceFactory.MAPNIK as OnlineTileSourceBase
+
+    private val OFFLINE_TILE_TTL_MS = 3650L * 24 * 3600 * 1000
+
+    /** Chuyển cache bản đồ cũ (cacheDir) sang filesDir một lần, rồi gia hạn mọi ô đã lưu ~10 năm. */
+    private fun migrateOfflineMapCache(old: File, new: File) {
+        try {
+            if (old.exists() && !new.exists()) {
+                new.parentFile?.mkdirs()
+                if (!old.renameTo(new)) old.copyRecursively(new, overwrite = false).also { old.deleteRecursively() }
+            }
+            val sp = getSharedPreferences("offline_map", MODE_PRIVATE)
+            val db = File(new, "cache.db")
+            if (!sp.getBoolean("ttl10y", false) && db.exists()) {
+                val d = android.database.sqlite.SQLiteDatabase.openDatabase(
+                    db.path, null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE)
+                try {
+                    d.execSQL("UPDATE tiles SET expires = ?", arrayOf<Any>(System.currentTimeMillis() + OFFLINE_TILE_TTL_MS))
+                } finally { d.close() }
+                sp.edit().putBoolean("ttl10y", true).apply()
+            }
+        } catch (_: Exception) {
+        }
+    }
 
     private val zMinOff = 12
     private val zMaxOff = 16
