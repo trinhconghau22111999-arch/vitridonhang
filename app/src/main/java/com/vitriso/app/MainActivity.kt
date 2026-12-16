@@ -243,6 +243,30 @@ class MainActivity : AppCompatActivity() {
 
     /** Các cặp điểm (khoá "a>b") của chuyến hiện tại được phép đi bộ nối thẳng; dùng lại khi vẽ đường. */
     private val walkPairs: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /** Các cặp điểm mà lối tắt kiểu xe đạp (hẻm nhỏ) ngắn hơn hẳn đường xe máy; dùng lại khi vẽ đường. */
+    private val bikeShort: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    private val bikeLegCache = java.util.concurrent.ConcurrentHashMap<String, RouteResult>()
+
+    /**
+     * Bản đồ đôi khi chặn xe máy ở hẻm nhỏ mà thực tế vẫn chạy được, nên đường xe máy vòng rất xa.
+     * Cặp điểm nào đường kiểu xe đạp ngắn hơn hẳn (< 60% và tiết kiệm >= 150 m) thì lấy đường tắt đó.
+     */
+    private fun shortcutMatrix(nodes: List<LL>, motor: Array<DoubleArray>): Array<DoubleArray> {
+        bikeShort.clear()
+        val bike = Roads.table(nodes, "bicycle") ?: return motor
+        val out = Array(nodes.size) { motor[it].clone() }
+        for (i in nodes.indices) for (j in nodes.indices) {
+            if (i == j) continue
+            val m = motor[i][j]
+            val b = bike[i][j]
+            if (b < 0.6 * m && m - b >= 150.0) {
+                out[i][j] = b
+                bikeShort.add(legKey(nodes[i], nodes[j]))
+            }
+        }
+        return out
+    }
     /** Trên bản đồ có nhóm điểm chụm không (để vẽ lại khi đổi mức phóng). */
     private var hasClusters = false
 
@@ -2506,6 +2530,14 @@ class MainActivity : AppCompatActivity() {
             }
             i = j + 1
         }
+        // Lối tắt qua hẻm nhỏ (kiểu xe đạp) cho những chặng mà đường xe máy vòng quá xa
+        for (i in 0 until n) {
+            val key = legKey(pts[i], pts[i + 1])
+            if (!bikeShort.contains(key) || walkPairs.contains(key)) continue
+            val r = bikeLegCache[key] ?: Roads.routeBike(pts[i], pts[i + 1])?.also { bikeLegCache[key] = it }
+            val cur = legs[i]
+            if (r != null && (cur == null || r.meters < cur.meters)) legs[i] = r
+        }
         return legs.toList()
     }
 
@@ -3630,7 +3662,8 @@ class MainActivity : AppCompatActivity() {
                 pts.forEach { nodes.add(LL(it.lat, it.lng)) }
                 nodes.add(endLL)
 
-                val road = Roads.table(nodes)
+                val roadMotor = Roads.table(nodes)
+                val road = if (roadMotor != null) shortcutMatrix(nodes, roadMotor) else null
                 // Cộng thêm đoạn lệch khỏi đường của từng điểm (vào + ra), để điểm nằm sâu trong hẻm/ruộng
                 // bị tính đúng chi phí: nó sẽ được xếp vào lúc xe đã nhẹ (cuối tuyến, trên đường về kho)
                 val snaps = if (road != null) Roads.snaps(nodes) else null

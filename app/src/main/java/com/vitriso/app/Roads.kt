@@ -52,12 +52,12 @@ object Roads {
      * Ma trận khoảng cách (mét) theo đường xe máy; null nếu lỗi/mất mạng.
      * Cặp không đi tới được thì dùng đường chim bay nhân 1.3.
      */
-    fun table(pts: List<LL>): Array<DoubleArray>? {
+    fun table(pts: List<LL>, costing: String = COSTING): Array<DoubleArray>? {
         return try {
             val body = JSONObject()
                 .put("sources", locs(pts))
                 .put("targets", locs(pts))
-                .put("costing", COSTING)
+                .put("costing", costing)
                 .put("units", "kilometers")
             val rows = JSONObject(post("/sources_to_targets", body)).getJSONArray("sources_to_targets")
             val n = pts.size
@@ -112,12 +112,19 @@ object Roads {
         return a.side == b.side || a.side == "neither" || b.side == "neither"
     }
 
+    /**
+     * Đường đi kiểu XE ĐẠP giữa hai điểm: đi được cả hẻm nhỏ/lối đi mà dữ liệu bản đồ không cho xe máy đi
+     * (nhưng thực tế xe máy vẫn chạy được). Dùng làm lối tắt khi đường xe máy vòng quá xa. null nếu lỗi.
+     */
+    fun routeBike(a: LL, b: LL): RouteResult? =
+        route(listOf(a, b), "bicycle")?.takeIf { it.points.isNotEmpty() }
+
     /** Đường đi xe máy qua các điểm theo thứ tự; null nếu lỗi/mất mạng. */
-    fun route(pts: List<LL>): RouteResult? {
+    fun route(pts: List<LL>, costing: String = COSTING): RouteResult? {
         return try {
             val body = JSONObject()
                 .put("locations", locs(pts, 50))
-                .put("costing", COSTING)
+                .put("costing", costing)
                 .put("directions_options", JSONObject().put("units", "kilometers"))
             val trip = JSONObject(post("/route", body)).getJSONObject("trip")
             val legs = trip.getJSONArray("legs")
