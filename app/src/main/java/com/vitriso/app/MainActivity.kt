@@ -107,6 +107,9 @@ class MainActivity : AppCompatActivity() {
         }
     }
     private lateinit var btnDeliverNext: Button
+    private lateinit var btnCall: Button
+    private var callDefaultBg: android.graphics.drawable.Drawable? = null
+    private var callDefaultColor: android.content.res.ColorStateList? = null
     private lateinit var tvTitle: TextView
     private lateinit var nameRowView: LinearLayout
     private lateinit var btnEdit: Button
@@ -851,7 +854,10 @@ class MainActivity : AppCompatActivity() {
         rowPlace = LinearLayout(this)
         rowPlace.orientation = LinearLayout.HORIZONTAL
         rowPlace.visibility = View.GONE
-        rowPlace.addView(btn("Gọi", 1f) { callSelected() })
+        btnCall = btn("Gọi", 1f) { callSelected() }
+        callDefaultBg = btnCall.background
+        callDefaultColor = btnCall.textColors
+        rowPlace.addView(btnCall)
         bottom.addView(rowPlace)
 
         // Hàng mã đơn (hiện/ẩn bằng thanh gạt trong Cài đặt): Quét mã | Mã (n) | Tìm bằng mã
@@ -2477,7 +2483,8 @@ class MainActivity : AppCompatActivity() {
             computeRoute()
             return
         }
-        setNumbers(ordered.map { it.phone })
+        // Số thứ tự gán một lần lúc tạo chuyến đi: giao xong điểm nào thì chỉ số của điểm đó biến mất, các số khác giữ nguyên
+        if (removedPhone.isNotEmpty()) saveNumbers(savedNumbers().filterKeys { it != removedPhone })
         saveOrder(ordered.map { it.phone })
 
         val pts = ArrayList<LL>()
@@ -2607,8 +2614,21 @@ class MainActivity : AppCompatActivity() {
         return order.firstOrNull { it.phone == sel?.phone } ?: order.first()
     }
 
+    /** Nút Gọi ở trang bản đồ: nền xanh lá khi đã tạo chuyến đi và đang chọn một địa điểm. */
+    private fun updateCallButton() {
+        if (!::btnCall.isInitialized) return
+        if (routeOrder != null && selected != null) {
+            btnCall.setBackgroundColor(green)
+            btnCall.setTextColor(Color.WHITE)
+        } else {
+            callDefaultBg?.constantState?.newDrawable()?.let { btnCall.background = it }
+            callDefaultColor?.let { btnCall.setTextColor(it) }
+        }
+    }
+
     /** Hiện nút Đã giao ngoài khi đã có chuyến đi; ẩn khi chưa tạo hoặc đã giao hết. */
     private fun updateDeliverNext() {
+        updateCallButton()
         if (!::btnDeliverNext.isInitialized) return
         val t = deliverTarget()
         if (t == null) {
@@ -2878,12 +2898,13 @@ class MainActivity : AppCompatActivity() {
         val nums = savedNumbers()
         val route = todayList.filter { nums.containsKey(it.phone) }
         val hasTrip = routeOrder != null
+        val nextPhone = routeOrder?.firstOrNull()?.phone
         val items = ArrayList<Mk>()
         for (p in todayList) {
             val num = nums[p.phone]
             // Có chuyến đi: điểm kế tiếp (số 1) xanh lá, các điểm còn lại vàng. Chưa có chuyến: giữ màu cũ.
             items.add(
-                if (num != null) Mk(p, if (hasTrip) (if (num == 1) green else yellow) else blue, num.toString())
+                if (num != null) Mk(p, if (hasTrip) (if (p.phone == nextPhone) green else yellow) else blue, num.toString())
                 else Mk(p, orange, "")
             )
         }
@@ -3291,7 +3312,13 @@ class MainActivity : AppCompatActivity() {
         return out
     }
 
-    /** Đánh lại số thứ tự 1, 2, 3... theo đúng thứ tự đi của chuyến hôm nay. */
+    private fun saveNumbers(nums: Map<String, Int>) {
+        routePrefs().edit()
+            .putString("num_" + today(), nums.entries.joinToString("\n") { "${it.key}=${it.value}" })
+            .apply()
+    }
+
+    /** Đánh số thứ tự 1, 2, 3... theo thứ tự đi lúc tạo chuyến đi (chỉ gọi khi tạo chuyến). */
     private fun setNumbers(phonesInOrder: List<String>) {
         routePrefs().edit()
             .putString("num_" + today(), phonesInOrder.withIndex().joinToString("\n") { "${it.value}=${it.index + 1}" })
