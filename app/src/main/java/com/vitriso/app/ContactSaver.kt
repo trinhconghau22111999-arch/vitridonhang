@@ -20,6 +20,11 @@ object ContactSaver {
     fun saveIfMissing(ctx: Context, name: String, phone: String): Boolean {
         if (name.isBlank() || name == phone) return false
         if (exists(ctx, phone)) return false
+        return insert(ctx, name, phone)
+    }
+
+    /** Thêm thẳng một liên hệ mới vào máy (không kiểm tra trùng). */
+    fun insert(ctx: Context, name: String, phone: String): Boolean {
         return try {
             val ops = ArrayList<ContentProviderOperation>()
             ops.add(

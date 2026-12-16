@@ -98,6 +98,11 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- Danh bạ cũ: sao lưu / chép lại danh bạ máy -->
+        <activity
+            android:name=".OldContactsActivity"
+            android:exported="false" />
+
         <!-- Lịch sử cuộc gọi -->
         <activity
             android:name=".CallHistoryActivity"

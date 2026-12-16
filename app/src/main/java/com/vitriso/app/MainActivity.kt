@@ -2001,6 +2001,19 @@ class MainActivity : AppCompatActivity() {
         )
         clp.topMargin = dp(12)
         box.addView(contacts, clp)
+        // Dưới cùng nữa: Danh bạ cũ (sao lưu / chép lại danh bạ máy)
+        val oldContacts = Button(this)
+        oldContacts.text = "📓 Danh bạ cũ"
+        oldContacts.isAllCaps = false
+        oldContacts.setOnClickListener {
+            dlg?.dismiss()
+            startActivity(Intent(this, OldContactsActivity::class.java))
+        }
+        val olp = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        olp.topMargin = dp(8)
+        box.addView(oldContacts, olp)
         dlg = AlertDialog.Builder(this)
             .setTitle("Cài đặt")
             .setView(box)
