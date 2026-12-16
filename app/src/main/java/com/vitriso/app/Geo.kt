@@ -45,6 +45,51 @@ object Tsp {
         return if (n <= 15) heldKarp(d, n, end) else heuristic(d, n, end)
     }
 
+    /** Điểm chèn thêm vào một chặng mà phát sinh không quá ngần này mét thì coi là "nằm sẵn trên đường đi". */
+    private const val PASS_BY = 20.0
+
+    /**
+     * Điểm nằm sẵn trên đường đi (chèn vào chặng trước đó chỉ tốn thêm <= 20 m, và tổng tuyến không dài thêm)
+     * thì dời lên giao ngay lần đầu xe đi ngang qua, thay vì để đến lần đi qua sau. Điểm phải rẽ xa (lệch đường
+     * hơn 20 m) giữ nguyên chỗ, không bị kéo lên.
+     * [end] = nút kết thúc của tuyến vòng (hoặc -1). Trả về thứ tự mới.
+     */
+    fun pullEarly(d: Array<DoubleArray>, seq: List<Int>, end: Int): List<Int> {
+        val o = ArrayList(seq)
+        var moved = true
+        var guard = 0
+        while (moved && guard++ < 5) {
+            moved = false
+            var pos = 1
+            while (pos < o.size) {
+                val k = o[pos]
+                val nk = k + 1
+                val prevNode = o[pos - 1] + 1
+                val nextNode = if (pos + 1 < o.size) o[pos + 1] + 1 else end
+                val removeSaving =
+                    if (nextNode >= 0) d[prevNode][nk] + d[nk][nextNode] - d[prevNode][nextNode]
+                    else d[prevNode][nk]
+                var slot = -1
+                for (q in 0 until pos) {
+                    val a = if (q == 0) 0 else o[q - 1] + 1
+                    val b = o[q] + 1
+                    val ins = d[a][nk] + d[nk][b] - d[a][b]
+                    if (ins <= PASS_BY && ins - removeSaving <= 5.0) {
+                        slot = q
+                        break
+                    }
+                }
+                if (slot >= 0) {
+                    o.removeAt(pos)
+                    o.add(slot, k)
+                    moved = true
+                }
+                pos++
+            }
+        }
+        return o
+    }
+
     // Tối ưu tuyệt đối (quy hoạch động Held-Karp)
     private fun heldKarp(d: Array<DoubleArray>, n: Int, end: Int): IntArray {
         val full = (1 shl n) - 1

@@ -2985,30 +2985,42 @@ class MainActivity : AppCompatActivity() {
         map.overlays.add(m)
     }
 
-    /** Điểm gần nhất trên đường [line] so với [p] (xấp xỉ phẳng) và khoảng cách tới đó (mét). */
+    /** Điểm gần nhất trên đường [line] so với [p] và khoảng cách tới đó (mét). Tính phẳng cho nhanh. */
     private fun nearestOnLine(line: List<LL>, p: LL): Pair<LL, Double>? {
         if (line.size < 2) return null
-        val k = Math.cos(Math.toRadians(p.lat))
-        var best: LL? = null
-        var bd = Double.MAX_VALUE
+        val my = 111320.0
+        val mx = my * Math.cos(Math.toRadians(p.lat))
+        var bestT = 0.0
+        var bestI = -1
+        var bd2 = Double.MAX_VALUE
         for (i in 0 until line.size - 1) {
             val a = line[i]
             val b = line[i + 1]
-            val ax = (a.lng - p.lng) * k
-            val ay = a.lat - p.lat
-            val dx = (b.lng - p.lng) * k - ax
-            val dy = (b.lat - p.lat) - ay
+            val ax = (a.lng - p.lng) * mx
+            val ay = (a.lat - p.lat) * my
+            val dx = (b.lng - a.lng) * mx
+            val dy = (b.lat - a.lat) * my
             val len2 = dx * dx + dy * dy
             val t = (if (len2 > 0.0) -(ax * dx + ay * dy) / len2 else 0.0).coerceIn(0.0, 1.0)
-            val q = LL(a.lat + (b.lat - a.lat) * t, a.lng + (b.lng - a.lng) * t)
-            val dd = Geo.haversine(p, q)
-            if (dd < bd) {
-                bd = dd
-                best = q
+            val ex = ax + dx * t
+            val ey = ay + dy * t
+            val dd = ex * ex + ey * ey
+            if (dd < bd2) {
+                bd2 = dd
+                bestI = i
+                bestT = t
             }
         }
-        return best?.let { it to bd }
+        if (bestI < 0) return null
+        val a = line[bestI]
+        val b = line[bestI + 1]
+        return LL(a.lat + (b.lat - a.lat) * bestT, a.lng + (b.lng - a.lng) * bestT) to Math.sqrt(bd2)
     }
+
+    // Đường nối nét đứt từ điểm lệch tới tuyến: chỉ tính lại khi tuyến/thứ tự đổi, không tính mỗi lần vẽ bản đồ
+    private var spurSrcLine: List<LL>? = null
+    private var spurSrcOrder: List<Place>? = null
+    private var spurSegs: List<Pair<GeoPoint, GeoPoint>> = emptyList()
 
     private fun refreshMap() {
         map.overlays.clear()
@@ -3025,16 +3037,26 @@ class MainActivity : AppCompatActivity() {
         }
         // Điểm nằm lệch khỏi đường: nối nét đứt từ điểm tới chỗ gần nhất trên tuyến để thấy rõ xe rẽ vào đó
         routeLine?.let { line ->
-            routeOrder?.forEach { stop ->
-                val near = nearestOnLine(line, LL(stop.lat, stop.lng)) ?: return@forEach
-                if (near.second > 8.0) {
-                    val spur = Polyline()
-                    spur.setPoints(listOf(GeoPoint(stop.lat, stop.lng), GeoPoint(near.first.lat, near.first.lng)))
-                    spur.outlinePaint.color = red
-                    spur.outlinePaint.strokeWidth = dp(3).toFloat()
-                    spur.outlinePaint.pathEffect = DashPathEffect(floatArrayOf(dp(6).toFloat(), dp(5).toFloat()), 0f)
-                    map.overlays.add(spur)
+            val order = routeOrder
+            if (line !== spurSrcLine || order !== spurSrcOrder) {
+                spurSrcLine = line
+                spurSrcOrder = order
+                val segs = ArrayList<Pair<GeoPoint, GeoPoint>>()
+                order?.forEach { stop ->
+                    val near = nearestOnLine(line, LL(stop.lat, stop.lng))
+                    if (near != null && near.second > 8.0) {
+                        segs.add(GeoPoint(stop.lat, stop.lng) to GeoPoint(near.first.lat, near.first.lng))
+                    }
                 }
+                spurSegs = segs
+            }
+            for (sg in spurSegs) {
+                val spur = Polyline()
+                spur.setPoints(listOf(sg.first, sg.second))
+                spur.outlinePaint.color = red
+                spur.outlinePaint.strokeWidth = dp(3).toFloat()
+                spur.outlinePaint.pathEffect = DashPathEffect(floatArrayOf(dp(6).toFloat(), dp(5).toFloat()), 0f)
+                map.overlays.add(spur)
             }
         }
         dirLine?.let { pts ->
@@ -3612,7 +3634,8 @@ class MainActivity : AppCompatActivity() {
                 // Cộng thêm đoạn lệch khỏi đường của từng điểm (vào + ra), để điểm nằm sâu trong hẻm/ruộng
                 // bị tính đúng chi phí: nó sẽ được xếp vào lúc xe đã nhẹ (cuối tuyến, trên đường về kho)
                 val snaps = if (road != null) Roads.snaps(nodes) else null
-                val sp = snaps?.map { it.spur }
+                // Chỉ tính đoạn lệch khi điểm nằm xa đường (> 15 m); sát đường thì giao luôn khi đi ngang qua
+                val sp = snaps?.map { if (it.spur > WALK_METERS) it.spur else 0.0 }
                 val last = nodes.size - 1
                 val d: Array<DoubleArray> = when {
                     road != null && sp != null -> Array(nodes.size) { i ->
@@ -3647,7 +3670,8 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 // Tính lại toàn bộ thứ tự ngắn nhất từ vị trí hiện tại, kết thúc tại điểm kết thúc; số thứ tự đánh lại 1, 2, 3...
-                val seq: List<Int> = Tsp.solve(d, true).toList()
+                // Điểm nằm sẵn trên đường đi thì giao ngay lần đầu xe đi ngang qua (không để tới lần đi qua sau)
+                val seq: List<Int> = Tsp.pullEarly(d, Tsp.solve(d, true).toList(), d.size - 1)
                 val ordered = seq.map { pts[it] }
                 setNumbers(ordered.map { it.phone })
                 saveOrder(ordered.map { it.phone })
