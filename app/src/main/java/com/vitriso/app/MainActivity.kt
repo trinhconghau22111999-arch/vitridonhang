@@ -3116,7 +3116,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         pickPlace(
-            "Tất cả (${l.size})", l, savedNumbers(),
+            "Tất cả (${inTrip.size}/${l.size})", l, savedNumbers(),
             done.map { it.phone }.toSet()
         ) { showAll() }
     }
