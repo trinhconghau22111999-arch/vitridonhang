@@ -503,18 +503,39 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleIntent(i: Intent?) {
         if (i == null) return
+        var text: String? = null
         if (i.action == Intent.ACTION_PROCESS_TEXT) {
-            val t = i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()
+            text = i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()
             i.action = null
-            if (t != null) handleText(t)
         } else if ((i.action == Intent.ACTION_DIAL || i.action == Intent.ACTION_VIEW) &&
             i.data?.scheme == "tel"
         ) {
             // Người dùng bấm nút gọi / bấm vào số điện thoại rồi chọn app này
-            val num = i.data?.schemeSpecificPart
+            text = i.data?.schemeSpecificPart
+                ?: i.dataString?.removePrefix("tel:")?.let { android.net.Uri.decode(it) }
             i.action = null
-            if (num != null) handleText(num)
         }
+        if (text != null) searchWhenReady(text)
+    }
+
+    /**
+     * Số từ app khác chuyển sang: TỰ TÌM ngay (như bấm Tìm), không chỉ dán số vào ô.
+     * Mở nguội thì bản đồ chưa dựng xong (rộng/cao = 0) nên phải chờ dựng xong mới tìm,
+     * nếu không vị trí không được căn giữa/hiện ra và người dùng phải bấm Tìm lại.
+     */
+    private fun searchWhenReady(text: String) {
+        (Phone.normalize(text) ?: text.trim()).let { etPhone.setText(it) }
+        if (map.width > 0 && map.height > 0) {
+            handleText(text)
+            return
+        }
+        map.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
+            override fun onGlobalLayout() {
+                if (map.width == 0 || map.height == 0) return
+                map.viewTreeObserver.removeOnGlobalLayoutListener(this)
+                map.post { handleText(text) }
+            }
+        })
     }
 
     // ------------------------------------------------------------------ giao diện
