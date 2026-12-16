@@ -141,6 +141,10 @@ class DialerActivity : AppCompatActivity() {
         // Chạm 2 lần vào số để sao chép
         val copyDetector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
             override fun onDown(e: MotionEvent): Boolean = true
+            // Nhấn giữ ~0,5 giây vào ô số: hiện nút Dán
+            override fun onLongPress(e: MotionEvent) {
+                showPasteButton()
+            }
             override fun onDoubleTap(e: MotionEvent): Boolean {
                 val num = sb.toString()
                 if (num.isEmpty()) return true
@@ -298,6 +302,42 @@ class DialerActivity : AppCompatActivity() {
                 if (!isFinishing) show()
             }
         }.start()
+    }
+
+    /** Nút Dán nổi ngay dưới ô số: dán số điện thoại (chỉ giữ chữ số và dấu +) từ bộ nhớ tạm. */
+    private fun showPasteButton() {
+        val btn = Button(this)
+        btn.text = "Dán"
+        btn.isAllCaps = false
+        btn.textSize = 18f
+        val pw = android.widget.PopupWindow(
+            btn, dp(140), ViewGroup.LayoutParams.WRAP_CONTENT, true
+        )
+        pw.elevation = dp(8).toFloat()
+        pw.isOutsideTouchable = true
+        pw.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+        btn.setOnClickListener {
+            pw.dismiss()
+            pasteNumber()
+        }
+        pw.showAsDropDown(tvNumber, (tvNumber.width - dp(140)) / 2, -dp(20))
+    }
+
+    private fun pasteNumber() {
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val text = try {
+            cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
+        } catch (e: Exception) {
+            null
+        }.orEmpty()
+        val num = text.filter { it.isDigit() || it == '+' }.take(30)
+        if (num.isEmpty()) {
+            Toast.makeText(this, "Bộ nhớ tạm chưa có số điện thoại", Toast.LENGTH_SHORT).show()
+            return
+        }
+        sb.setLength(0)
+        sb.append(num)
+        show()
     }
 
     private fun add(s: String) {
