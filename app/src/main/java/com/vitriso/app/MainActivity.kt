@@ -524,6 +524,8 @@ class MainActivity : AppCompatActivity() {
      * nếu không vị trí không được căn giữa/hiện ra và người dùng phải bấm Tìm lại.
      */
     private fun searchWhenReady(text: String) {
+        // Đang mở trang khác (vị trí cũ, số chưa lưu, ảnh, hộp thoại...) thì đóng hết để kết quả mới hiện lên trên cùng
+        dismissOverlays()
         (Phone.normalize(text) ?: text.trim()).let { etPhone.setText(it) }
         if (map.width > 0 && map.height > 0) {
             handleText(text)
@@ -536,6 +538,30 @@ class MainActivity : AppCompatActivity() {
                 map.post { handleText(text) }
             }
         })
+    }
+
+    /** Các hộp thoại đang mở (để đóng khi có số mới từ app khác chuyển sang). */
+    private val openDialogs = mutableListOf<AlertDialog>()
+
+    private inner class TrackedBuilder(ctx: Context) : AlertDialog.Builder(ctx) {
+        override fun create(): AlertDialog {
+            val d = super.create()
+            openDialogs.removeAll { !it.isShowing }
+            openDialogs.add(d)
+            return d
+        }
+    }
+
+    private fun dismissOverlays() {
+        for (d in openDialogs.toList()) {
+            try { if (d.isShowing) d.dismiss() } catch (_: Exception) {}
+        }
+        openDialogs.clear()
+        if (photoViewer.visibility == View.VISIBLE) hidePhotoViewer()
+        if (photoPage.visibility == View.VISIBLE) closeCapturePage(keepPhoto = false)
+        if (unsavedPage.visibility == View.VISIBLE) hideUnsavedPage()
+        unsavedPhone = null
+        noPhoneMode = false
     }
 
     // ------------------------------------------------------------------ giao diện
@@ -631,7 +657,7 @@ class MainActivity : AppCompatActivity() {
     private fun saveMapOffline(at: GeoPoint? = null, firstRun: Boolean = false) {
         if (TileDownloader.running) {
             val t = TileDownloader.total.coerceAtLeast(1)
-            AlertDialog.Builder(this)
+            TrackedBuilder(this)
                 .setTitle("Đang tải bản đồ ${TileDownloader.done * 100 / t}%")
                 .setMessage("${TileDownloader.done}/${TileDownloader.total} ô. ${TileDownloader.status}\n" +
                     "App tải chậm, đúng giới hạn của OSM, tự chờ khi bị giới hạn và tải tiếp cho tới khi xong.")
@@ -650,7 +676,7 @@ class MainActivity : AppCompatActivity() {
             val head = if (zm > zMaxOff) "Chi tiết cao (nét tới 25x): $r km" else "Bán kính $r km"
             "$head  (~$n ô ảnh, khoảng ${n * 15 / 1024 + 1} MB, ~${mins.toInt() + 1} phút)"
         }.toTypedArray()
-        AlertDialog.Builder(this)
+        TrackedBuilder(this)
             .setTitle(if (firstRun) "Tải bản đồ quanh vị trí của bạn về máy?" else "Lưu bản đồ quanh giữa màn hình")
             .setItems(labels) { _, i ->
                 toast("Đang tải chậm theo giới hạn OSM, cứ để app chạy, tắt app thì lần sau mở sẽ tự tải tiếp")
@@ -1278,7 +1304,7 @@ class MainActivity : AppCompatActivity() {
             tv.textSize = 16f
             tv.setPadding(dp(24), dp(16), dp(24), dp(8))
             var session: GpsSession? = null
-            val dialog = AlertDialog.Builder(this)
+            val dialog = TrackedBuilder(this)
                 .setTitle("Đang lấy vị trí chính xác")
                 .setView(tv)
                 .setCancelable(false)
@@ -1533,7 +1559,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun confirmDeleteViewerPhoto() {
         if (viewerFiles.getOrNull(viewerIndex) == null) return
-        AlertDialog.Builder(this)
+        TrackedBuilder(this)
             .setTitle("Xoá ảnh này?")
             .setMessage("Ảnh sẽ bị xoá khỏi máy. Không khôi phục được.")
             .setPositiveButton("Xoá") { _, _ -> deleteViewerPhoto() }
@@ -1853,7 +1879,7 @@ class MainActivity : AppCompatActivity() {
                     sb.append("• Vị trí đã có, không có gì mới: ${r.unchanged}\n")
                     sb.append("• Ảnh mới chép vào máy: ${r.photos}")
                     if (r.skipped > 0) sb.append("\n• Dòng lỗi bỏ qua: ${r.skipped}")
-                    AlertDialog.Builder(this)
+                    TrackedBuilder(this)
                         .setTitle("Đã nhập dữ liệu")
                         .setMessage(sb.toString())
                         .setPositiveButton("Đóng", null)
@@ -1861,7 +1887,7 @@ class MainActivity : AppCompatActivity() {
                 }
             } catch (e: Exception) {
                 runOnUiThread {
-                    AlertDialog.Builder(this)
+                    TrackedBuilder(this)
                         .setTitle("Không nhập được")
                         .setMessage(e.message ?: "File không hợp lệ")
                         .setPositiveButton("Đóng", null)
@@ -1916,7 +1942,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         st.postDelayed(upd, 1500)
-        val d = AlertDialog.Builder(this)
+        val d = TrackedBuilder(this)
             .setTitle("Đồng bộ")
             .setView(box)
             .setPositiveButton("Đồng bộ ngay", null)
@@ -2035,7 +2061,7 @@ class MainActivity : AppCompatActivity() {
         )
         olp.topMargin = dp(8)
         box.addView(oldContacts, olp)
-        dlg = AlertDialog.Builder(this)
+        dlg = TrackedBuilder(this)
             .setTitle("Cài đặt")
             .setView(box)
             .setNegativeButton("Đóng", null)
@@ -2134,7 +2160,7 @@ class MainActivity : AppCompatActivity() {
         }
         val fmt = SimpleDateFormat("dd/MM HH:mm", Locale.US)
         val labels = items.map { "${it.code}  ·  ${fmt.format(Date(it.created))}" }.toTypedArray()
-        AlertDialog.Builder(this)
+        TrackedBuilder(this)
             .setTitle("Mã vận đơn (${items.size})")
             .setItems(labels) { _, which -> showTrackingDetail(items[which]) }
             .setNegativeButton("Đóng", null)
@@ -2159,7 +2185,7 @@ class MainActivity : AppCompatActivity() {
             iv.setImageBitmap(bmp)
             box.addView(iv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(260)))
         }
-        AlertDialog.Builder(this)
+        TrackedBuilder(this)
             .setView(box)
             .setPositiveButton("Đóng", null)
             .show()
@@ -2182,7 +2208,7 @@ class MainActivity : AppCompatActivity() {
             val latest = Updater.fetchLatest()
             runOnUiThread {
                 if (latest == null) {
-                    AlertDialog.Builder(this)
+                    TrackedBuilder(this)
                         .setTitle("Cập nhật")
                         .setMessage("Không kiểm tra được bản mới. Kiểm tra mạng rồi thử lại.")
                         .setPositiveButton("Đóng", null)
@@ -2193,7 +2219,7 @@ class MainActivity : AppCompatActivity() {
                 if (latest.version > cur) {
                     showUpdateAvailable(latest.version, cur)
                 } else {
-                    AlertDialog.Builder(this)
+                    TrackedBuilder(this)
                         .setTitle("Cập nhật")
                         .setMessage("Bạn đang dùng bản mới nhất (1.0.$cur).")
                         .setPositiveButton("Đóng", null)
@@ -2204,7 +2230,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showUpdateAvailable(newVersion: Int, curVersion: Int) {
-        AlertDialog.Builder(this)
+        TrackedBuilder(this)
             .setTitle("Có bản mới 1.0.$newVersion")
             .setMessage("Bạn đang dùng 1.0.$curVersion. Cập nhật ngay? Dữ liệu vị trí và ảnh sẽ được giữ nguyên.")
             .setPositiveButton("Cập nhật") { _, _ -> startUpdate() }
@@ -2217,7 +2243,7 @@ class MainActivity : AppCompatActivity() {
         msg.text = "Đang tải bản mới..."
         msg.textSize = 16f
         msg.setPadding(dp(24), dp(16), dp(24), dp(16))
-        val dlg = AlertDialog.Builder(this)
+        val dlg = TrackedBuilder(this)
             .setTitle("Cập nhật")
             .setView(msg)
             .setCancelable(false)
@@ -2297,7 +2323,7 @@ class MainActivity : AppCompatActivity() {
         box.addView(bPhoto)
         box.addView(iv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(180)))
 
-        AlertDialog.Builder(this)
+        TrackedBuilder(this)
             .setTitle(if (Phone.isNoPhone(phone)) "Lưu vị trí (không có số)" else "Lưu vị trí cho $phone")
             .setView(box)
             .setPositiveButton("Lưu") { _, _ ->
@@ -2699,7 +2725,7 @@ class MainActivity : AppCompatActivity() {
         val box = FrameLayout(this)
         box.setPadding(dp(20), dp(8), dp(20), 0)
         box.addView(et)
-        AlertDialog.Builder(this)
+        TrackedBuilder(this)
             .setTitle("Sửa tên vị trí")
             .setView(box)
             .setPositiveButton("Lưu") { _, _ ->
@@ -2789,7 +2815,7 @@ class MainActivity : AppCompatActivity() {
         box.orientation = LinearLayout.VERTICAL
         box.setPadding(dp(20), dp(8), dp(20), 0)
         box.addView(et)
-        val dlg = AlertDialog.Builder(this)
+        val dlg = TrackedBuilder(this)
             .setTitle("Độ phóng bản đồ")
             .setView(box)
             .setPositiveButton("Đặt") { _, _ ->
@@ -3053,7 +3079,7 @@ class MainActivity : AppCompatActivity() {
 
     /** Hộp đặt mặc định không đặt được (bị hủy, hoặc máy không hiện hộp): mời mở cài đặt để chọn tay. */
     private fun askOpenDefaultAppsSettings() {
-        AlertDialog.Builder(this)
+        TrackedBuilder(this)
             .setTitle("Chưa đặt được")
             .setMessage(
                 "Máy chưa đặt Trợ lý GHN làm app gọi mặc định. Bạn có thể đặt bằng tay: " +
@@ -3096,7 +3122,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setAsDefault() {
-        AlertDialog.Builder(this)
+        TrackedBuilder(this)
             .setTitle("Đặt làm app gọi mặc định")
             .setMessage(
                 "Trợ lý GHN sẽ nhận và hiển thị mọi cuộc gọi đến và đi (nghe, từ chối, kết thúc, " +
@@ -3255,7 +3281,7 @@ class MainActivity : AppCompatActivity() {
             dlg.dismiss()
             showPlace(pl)
         }
-        dlg = AlertDialog.Builder(this)
+        dlg = TrackedBuilder(this)
             .setTitle(title)
             .setView(lv)
             .setNegativeButton("Đóng", null)
@@ -3263,7 +3289,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun confirmDeletePlace(p: Place, after: () -> Unit) {
-        AlertDialog.Builder(this)
+        TrackedBuilder(this)
             .setTitle("Xoá vị trí?")
             .setMessage("${p.name}${if (Phone.isNoPhone(p.phone)) "" else " – ${p.phone}"}\n\nẢnh và mã vận đơn của vị trí này cũng sẽ bị xoá. Không khôi phục được.")
             .setPositiveButton("Xoá") { _, _ ->
@@ -3379,7 +3405,7 @@ class MainActivity : AppCompatActivity() {
             toast("Đã đưa lại vào chuyến hôm nay. Bấm Tạo chuyến đi để tính lại.")
             return
         }
-        AlertDialog.Builder(this)
+        TrackedBuilder(this)
             .setTitle("Đã giao xong?")
             .setMessage("Bỏ \"${p.name}\" khỏi chuyến đi hôm nay. Các điểm còn lại giữ nguyên thứ tự.")
             .setPositiveButton("Đã giao") { _, _ ->
@@ -3416,7 +3442,7 @@ class MainActivity : AppCompatActivity() {
             toast("Hôm nay chưa có chuyến đi")
             return
         }
-        AlertDialog.Builder(this)
+        TrackedBuilder(this)
             .setTitle("Xoá chuyến đi?")
             .setMessage("Bỏ ${list.size} điểm khỏi chuyến đi hôm nay. Các vị trí vẫn được lưu trong máy.")
             .setPositiveButton("Xoá") { _, _ ->
