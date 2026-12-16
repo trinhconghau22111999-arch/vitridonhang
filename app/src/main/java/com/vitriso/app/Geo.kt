@@ -24,8 +24,10 @@ object Geo {
 }
 
 /**
- * Tìm thứ tự đi qua TẤT CẢ các điểm sao cho tổng quãng đường NGẮN NHẤT,
- * xuất phát từ nút 0 (vị trí hiện tại), không cần quay về.
+ * Tìm thứ tự đi qua TẤT CẢ các điểm, xuất phát từ nút 0 (vị trí hiện tại).
+ * Mỗi đoạn đường được nhân với số đơn xe CÒN PHẢI GIAO (+1): lúc xe còn nhiều hàng, nặng
+ * thì đoạn đi tốn "nặng" hơn -> điểm gần, cụm đông được giao TRƯỚC, điểm xa, thưa giao SAU,
+ * và các điểm sát nhau được nối liền nhau thay vì nhảy qua lại.
  * d là ma trận (n+1)x(n+1); nút 0 = vị trí hiện tại, nút i+1 = điểm thứ i.
  * Trả về thứ tự các chỉ số điểm (0..n-1).
  */
@@ -49,7 +51,7 @@ object Tsp {
         val inf = Double.MAX_VALUE / 4
         val dp = Array(1 shl n) { DoubleArray(n) { inf } }
         val par = Array(1 shl n) { IntArray(n) { -1 } }
-        for (j in 0 until n) dp[1 shl j][j] = d[0][j + 1]
+        for (j in 0 until n) dp[1 shl j][j] = d[0][j + 1] * (n + 1)
         for (mask in 1..full) {
             for (j in 0 until n) {
                 if ((mask and (1 shl j)) == 0) continue
@@ -58,7 +60,7 @@ object Tsp {
                 for (k in 0 until n) {
                     if ((mask and (1 shl k)) != 0) continue
                     val nm = mask or (1 shl k)
-                    val c = cur + d[j + 1][k + 1]
+                    val c = cur + d[j + 1][k + 1] * (n - Integer.bitCount(mask) + 1)
                     if (c < dp[nm][k]) {
                         dp[nm][k] = c
                         par[nm][k] = j
@@ -81,10 +83,12 @@ object Tsp {
         return order
     }
 
+    /** Chi phí có trọng số: đoạn thứ i (i = số điểm đã giao trước đó) nhân với (n - i + 1) đơn còn trên xe. */
     private fun cost(d: Array<DoubleArray>, o: List<Int>, end: Int): Double {
-        var c = d[0][o[0] + 1]
-        for (i in 0 until o.size - 1) c += d[o[i] + 1][o[i + 1] + 1]
-        if (end >= 0) c += d[o[o.size - 1] + 1][end]
+        val n = o.size
+        var c = d[0][o[0] + 1] * (n + 1)
+        for (i in 0 until n - 1) c += d[o[i] + 1][o[i + 1] + 1] * (n - i)
+        if (end >= 0) c += d[o[n - 1] + 1][end]
         return c
     }
 
