@@ -3,7 +3,9 @@ package com.vitriso.app
 import android.Manifest
 import android.content.ContentProviderOperation
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -21,15 +23,16 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.Locale
 
 /**
- * Danh bạ cũ: nút "Sao lưu" (trái) chép danh bạ đã lưu trong app trở lại máy,
- * nút "Cập nhật" (phải) sao lưu danh bạ đang có trên máy vào app.
- * Danh sách đã sao lưu hiện bên dưới hai nút.
+ * Danh bạ cũ: nút "Sao lưu" (trái) chọn tệp danh bạ được chia sẻ rồi lưu vào app,
+ * nút "Chia sẻ danh bạ máy" (phải) xuất danh bạ đang có trên máy ra tệp .vcf để gửi đi.
+ * Danh sách vừa chia sẻ / vừa đọc từ tệp hiện bên dưới hai nút.
  */
 class OldContactsActivity : AppCompatActivity() {
 
@@ -57,7 +60,7 @@ class OldContactsActivity : AppCompatActivity() {
     }
 
     private fun withPerms(action: () -> Unit) {
-        val need = arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS)
+        val need = arrayOf(Manifest.permission.READ_CONTACTS)
             .filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
         if (need.isEmpty()) action() else {
             pending = action
@@ -101,11 +104,11 @@ class OldContactsActivity : AppCompatActivity() {
         btnRestore = Button(this)
         btnRestore.text = "Sao lưu"
         btnRestore.isAllCaps = false
-        btnRestore.setOnClickListener { withPerms { restoreToPhone() } }
+        btnRestore.setOnClickListener { pickFile.launch(arrayOf("*/*")) }
         btnUpdate = Button(this)
-        btnUpdate.text = "Cập nhật"
+        btnUpdate.text = "Chia sẻ danh bạ máy"
         btnUpdate.isAllCaps = false
-        btnUpdate.setOnClickListener { withPerms { backupFromPhone() } }
+        btnUpdate.setOnClickListener { withPerms { shareFromPhone() } }
         val l1 = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         l1.rightMargin = dp(6)
         val l2 = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
@@ -180,7 +183,7 @@ class OldContactsActivity : AppCompatActivity() {
 
     private fun refresh() {
         title.text = "Danh bạ cũ (${items.size})"
-        empty.text = if (items.isEmpty()) "Chưa có danh bạ sao lưu. Bấm \"Cập nhật\" để sao lưu danh bạ trên máy vào app." else ""
+        empty.text = if (items.isEmpty()) "Máy này bấm \"Chia sẻ danh bạ máy\" để gửi danh bạ; máy kia bấm \"Sao lưu\" rồi chọn tệp vừa được chia sẻ để lưu vào app." else ""
         empty.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
         adapter.notifyDataSetChanged()
     }
@@ -190,18 +193,19 @@ class OldContactsActivity : AppCompatActivity() {
         btnRestore.isEnabled = !b
     }
 
-    /** Cập nhật: đọc danh bạ trên máy, gộp vào bản sao lưu trong app (không xoá số đã sao lưu trước). */
-    private fun backupFromPhone() {
+    private val pickFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) importFrom(uri)
+    }
+
+    /** Chia sẻ danh bạ máy: xuất ra tệp .vcf rồi mở bảng chia sẻ. */
+    private fun shareFromPhone() {
         busy(true)
         val ctx = applicationContext
         Thread {
-            var added = 0
-            var total = 0
-            var ok = true
+            var list: List<Item> = emptyList()
+            var f: File? = null
             try {
-                val merged = LinkedHashMap<String, Item>()
-                for (it in load(ctx)) merged[key(it.phone)] = it
-                val before = merged.size
+                val map = LinkedHashMap<String, Item>()
                 ctx.contentResolver.query(
                     ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
                     arrayOf(
@@ -212,62 +216,82 @@ class OldContactsActivity : AppCompatActivity() {
                     while (c.moveToNext()) {
                         val name = c.getString(0)?.trim().orEmpty()
                         val num = c.getString(1)?.trim().orEmpty()
-                        if (num.isEmpty()) continue
                         val k = key(num)
-                        if (k.isEmpty()) continue
-                        merged[k] = Item(if (name.isEmpty()) num else name, num)
+                        if (k.isEmpty() || map.containsKey(k)) continue
+                        map[k] = Item(if (name.isEmpty()) num else name, num)
                     }
                 }
+                list = map.values.toList()
+                if (list.isNotEmpty()) {
+                    val dir = File(ctx.cacheDir, "share")
+                    dir.mkdirs()
+                    f = File(dir, "danh_ba.vcf")
+                    val sb = StringBuilder()
+                    for (i in list) {
+                        sb.append("BEGIN:VCARD\r\nVERSION:3.0\r\n")
+                        sb.append("FN:").append(esc(i.name)).append("\r\n")
+                        sb.append("TEL;TYPE=CELL:").append(i.phone).append("\r\n")
+                        sb.append("END:VCARD\r\n")
+                    }
+                    f.writeText(sb.toString(), Charsets.UTF_8)
+                }
+            } catch (e: Exception) {
+                f = null
+            }
+            runOnUiThread {
+                busy(false)
+                val file = f
+                if (file == null) {
+                    Toast.makeText(this, "Không có danh bạ trên máy hoặc không đọc được", Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+                val uri = FileProvider.getUriForFile(this, "$packageName.files", file)
+                val send = Intent(Intent.ACTION_SEND)
+                send.type = "text/x-vcard"
+                send.putExtra(Intent.EXTRA_STREAM, uri)
+                send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                startActivity(Intent.createChooser(send, "Chia sẻ danh bạ (${list.size} số)"))
+            }
+        }.start()
+    }
+
+    /** Sao lưu: đọc tệp .vcf được chia sẻ rồi lưu vào app (gộp theo số điện thoại). */
+    private fun importFrom(uri: Uri) {
+        busy(true)
+        val ctx = applicationContext
+        Thread {
+            var list: List<Item> = emptyList()
+            var added = 0
+            var ok = true
+            try {
+                val text = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: ""
+                list = parse(text)
+                val merged = LinkedHashMap<String, Item>()
+                for (it in load(ctx)) merged[key(it.phone)] = it
+                val before = merged.size
+                for (it in list) merged[key(it.phone)] = it
                 added = merged.size - before
-                val list = merged.values.sortedWith { a, b ->
+                val sorted = merged.values.sortedWith { a, b ->
                     java.text.Collator.getInstance(Locale("vi", "VN")).compare(a.name, b.name)
                 }
-                save(ctx, list)
-                total = list.size
+                save(ctx, sorted)
             } catch (e: Exception) {
                 ok = false
             }
             runOnUiThread {
                 busy(false)
-                if (ok) {
+                if (!ok || list.isEmpty()) {
+                    Toast.makeText(this, "Tệp không có danh bạ hợp lệ (cần tệp .vcf được chia sẻ)", Toast.LENGTH_LONG).show()
+                } else {
                     items = load(ctx)
                     refresh()
-                    Toast.makeText(this, "Đã sao lưu: $total số (thêm mới $added)", Toast.LENGTH_LONG).show()
-                } else Toast.makeText(this, "Không đọc được danh bạ trên máy", Toast.LENGTH_LONG).show()
-            }
-        }.start()
-    }
-
-    /** Sao lưu: chép danh bạ đã lưu trong app vào máy (bỏ qua số đã có trong máy). */
-    private fun restoreToPhone() {
-        if (items.isEmpty()) {
-            Toast.makeText(this, "Chưa có danh bạ sao lưu trong app", Toast.LENGTH_LONG).show()
-            return
-        }
-        busy(true)
-        val ctx = applicationContext
-        val list = items
-        Thread {
-            var added = 0
-            for (it in list) {
-                try {
-                    if (!ContactSaver.exists(ctx, it.phone) && ContactSaver.insert(ctx, it.name, it.phone)) added++
-                } catch (_: Exception) {
+                    Toast.makeText(this, "Đã lưu vào app: ${list.size} số (thêm mới $added)", Toast.LENGTH_LONG).show()
                 }
-            }
-            runOnUiThread {
-                busy(false)
-                Toast.makeText(this, "Đã chép vào máy $added số (bỏ qua ${list.size - added} số đã có)", Toast.LENGTH_LONG).show()
             }
         }.start()
     }
 
     companion object {
-        private fun key(phone: String): String = phone.filter { it.isDigit() }.let {
-            // 0912... và +84912... coi là cùng một số
-            if (it.startsWith("84") && it.length > 9) "0" + it.substring(2) else it
-        }
-
         private fun file(ctx: Context) = File(ctx.filesDir, "old_contacts.json")
 
         private fun load(ctx: Context): List<Item> = try {
@@ -289,6 +313,47 @@ class OldContactsActivity : AppCompatActivity() {
             val tmp = File(ctx.filesDir, "old_contacts.json.tmp")
             tmp.writeText(a.toString())
             tmp.renameTo(file(ctx))
+        }
+
+        private fun key(phone: String): String = phone.filter { it.isDigit() }.let {
+            // 0912... và +84912... coi là cùng một số
+            if (it.startsWith("84") && it.length > 9) "0" + it.substring(2) else it
+        }
+
+        private fun esc(s: String) = s.replace("\\", "\\\\").replace(",", "\\,").replace(";", "\\;").replace("\r", " ").replace("\n", " ")
+        private fun unesc(s: String) = s.replace("\\,", ",").replace("\\;", ";").replace("\\n", " ").replace("\\\\", "\\")
+
+        /** Đọc vCard đơn giản: lấy FN (hoặc N) và các dòng TEL. */
+        private fun parse(text: String): List<Item> {
+            val out = ArrayList<Item>()
+            var name = ""
+            var nFallback = ""
+            val tels = ArrayList<String>()
+            fun flush() {
+                val n = if (name.isNotEmpty()) name else nFallback
+                for (t in tels) out.add(Item(if (n.isEmpty()) t else n, t))
+                name = ""; nFallback = ""; tels.clear()
+            }
+            // gộp dòng bị gấp (bắt đầu bằng khoảng trắng)
+            val lines = text.replace("\r\n", "\n").replace("\n ", "").replace("\n\t", "").split("\n")
+            for (raw in lines) {
+                val line = raw.trim()
+                val up = line.uppercase(Locale.ROOT)
+                when {
+                    up == "BEGIN:VCARD" -> { name = ""; nFallback = ""; tels.clear() }
+                    up == "END:VCARD" -> flush()
+                    up.startsWith("FN") && line.indexOf(':') > 0 && (up[2] == ':' || up[2] == ';') ->
+                        name = unesc(line.substring(line.indexOf(':') + 1).trim())
+                    up.startsWith("N:") || up.startsWith("N;") ->
+                        nFallback = line.substring(line.indexOf(':') + 1).split(";")
+                            .filter { it.isNotBlank() }.reversed().joinToString(" ") { unesc(it.trim()) }
+                    up.startsWith("TEL") && line.indexOf(':') > 0 -> {
+                        val t = line.substring(line.indexOf(':') + 1).trim()
+                        if (key(t).isNotEmpty()) tels.add(t)
+                    }
+                }
+            }
+            return out
         }
     }
 }
