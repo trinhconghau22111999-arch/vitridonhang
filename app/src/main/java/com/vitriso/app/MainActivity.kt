@@ -237,6 +237,10 @@ class MainActivity : AppCompatActivity() {
 
     private var curLoc: Location? = null
     private var selected: Place? = null
+
+    /** Lớp phủ "Đang tạo chuyến đi…" (vòng xoay) và cờ đang tạo chuyến. */
+    private lateinit var tripOverlay: FrameLayout
+    private var tripBuilding = false
     private var centered = false
 
     // Đường đi đang vẽ trên bản đồ (thứ tự các điểm được lưu riêng, xem savedPhones)
@@ -1224,6 +1228,34 @@ class MainActivity : AppCompatActivity() {
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         )
 
+        // Lớp phủ khi đang tạo chuyến đi: vòng xoay + dòng chữ, chặn thao tác trên bản đồ
+        tripOverlay = FrameLayout(this)
+        tripOverlay.setBackgroundColor(Color.parseColor("#B3FFFFFF"))
+        tripOverlay.isClickable = true
+        tripOverlay.visibility = View.GONE
+        val tripBox = LinearLayout(this)
+        tripBox.orientation = LinearLayout.VERTICAL
+        tripBox.gravity = Gravity.CENTER_HORIZONTAL
+        tripBox.addView(android.widget.ProgressBar(this), LinearLayout.LayoutParams(dp(64), dp(64)))
+        val tripText = TextView(this)
+        tripText.text = "Đang tạo chuyến đi…"
+        tripText.textSize = 18f
+        tripText.setTextColor(Color.parseColor("#37474F"))
+        tripText.setTypeface(tripText.typeface, android.graphics.Typeface.BOLD)
+        tripText.gravity = Gravity.CENTER
+        tripBox.addView(tripText, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).also { it.topMargin = dp(12) })
+        tripOverlay.addView(
+            tripBox,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER
+            )
+        )
+        root.addView(
+            tripOverlay,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        )
         setContentView(root)
         updateInfo()
     }
@@ -2412,6 +2444,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun autoSelectNearby(loc: Location) {
+        if (tripBuilding) return // đang tạo chuyến đi thì không tự chọn điểm
         // Đang quét mã hoặc chụp ảnh cho một vị trí thì không đổi vị trí đang hiện
         if (trackPhone != null || captureFor != null) return
         // Đang mở trang khác (số chưa lưu, chụp ảnh, xem ảnh) thì chưa đổi
@@ -3470,6 +3503,26 @@ class MainActivity : AppCompatActivity() {
      * và VỀ ĐIỂM KẾT THÚC CỐ ĐỊNH (vị trí lúc tạo chuyến, không đổi theo vị trí đứng) - tuyến vòng.
      * (theo đường đi thật nếu có mạng, không thì theo đường chim bay).
      */
+    /**
+     * Bật/tắt chế độ "đang tạo chuyến đi": ẩn địa danh đang chọn và bảng thông tin dưới bản đồ,
+     * hiện vòng xoay cùng dòng "Đang tạo chuyến đi…"; tắt thì trả bảng thông tin lại.
+     */
+    private fun setTripBuilding(on: Boolean) {
+        tripBuilding = on
+        if (on) {
+            clearSelection()
+            updateInfo()
+            bottomPanel.visibility = View.GONE
+            tripOverlay.visibility = View.VISIBLE
+            tripOverlay.bringToFront()
+        } else {
+            tripOverlay.visibility = View.GONE
+            bottomPanel.visibility = if (fullMap) View.GONE else View.VISIBLE
+        }
+        fitMapAbovePanel()
+        placeFullMapButton()
+    }
+
     private fun computeRoute() {
         cancelCaptureIfOpen()
         val pts = db.todayPlaces(today())
@@ -3477,9 +3530,11 @@ class MainActivity : AppCompatActivity() {
             toast("Hôm nay chưa đánh dấu vị trí nào")
             return
         }
+        setTripBuilding(true)
         tvInfo.text = "Đang lấy vị trí hiện tại…"
         getLocation { loc ->
             if (loc == null) {
+                setTripBuilding(false)
                 toast("Không lấy được vị trí hiện tại")
                 updateInfo()
                 return@getLocation
@@ -3490,6 +3545,7 @@ class MainActivity : AppCompatActivity() {
                 ?: startLL.also { saveEnd(it) }
             tvInfo.text = "Đang tính tuyến vòng ngắn nhất qua ${pts.size} điểm…"
             io.execute {
+              try {
                 val nodes = ArrayList<LL>()
                 nodes.add(startLL)
                 pts.forEach { nodes.add(LL(it.lat, it.lng)) }
@@ -3534,13 +3590,26 @@ class MainActivity : AppCompatActivity() {
                     routePartial = mr.roadLegs in 1 until mr.legs
                     dirLine = null
                     dirInfo = null
-                    updateInfo()
-                    refreshMap()
+                    setTripBuilding(false)
+                    // Tạo xong: hiện vị trí số 1 (điểm kế tiếp) thay cho điểm đã chọn trước đó
+                    val first = ordered.firstOrNull()
+                    if (first != null) showPlace(first, moveMap = false) else {
+                        updateInfo()
+                        refreshMap()
+                    }
                     val all = ArrayList<GeoPoint>()
                     routeLine?.forEach { all.add(GeoPoint(it.lat, it.lng)) }
                     wp.forEach { all.add(GeoPoint(it.lat, it.lng)) }
-                    map.post { fitRoute(all) }
+                    // chờ bảng thông tin dưới dựng lại xong rồi mới căn bản đồ
+                    map.postDelayed({ fitRoute(all) }, 250)
                 }
+              } catch (e: Exception) {
+                runOnUiThread {
+                    setTripBuilding(false)
+                    updateInfo()
+                    toast("Không tạo được chuyến đi")
+                }
+              }
             }
         }
     }
