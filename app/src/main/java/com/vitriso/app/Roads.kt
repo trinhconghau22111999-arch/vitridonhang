@@ -73,12 +73,15 @@ object Roads {
         }
     }
 
+    /** Chỗ một điểm "dính" vào đường xe máy: độ lệch (mét), mã đường (way_id) và bên đường (left/right/neither). */
+    class Snap(val spur: Double, val wayId: Long, val side: String)
+
     /**
-     * Độ lệch (mét) từ mỗi điểm tới chỗ gần nhất trên đường xe máy (đoạn phải rẽ vào hẻm/ruộng/sân để tới điểm).
-     * Ma trận khoảng cách của máy chủ chỉ tính giữa hai điểm đã "dính" vào đường nên bỏ sót đoạn này.
-     * null nếu lỗi/mất mạng (khi đó coi như không lệch).
+     * Cho từng điểm: độ lệch khỏi đường (đoạn phải rẽ vào hẻm/ruộng/sân), con đường và bên đường nó nằm.
+     * Ma trận khoảng cách của máy chủ chỉ tính giữa hai điểm đã "dính" vào đường nên bỏ sót đoạn lệch này.
+     * null nếu lỗi/mất mạng.
      */
-    fun spurs(pts: List<LL>): DoubleArray? {
+    fun snaps(pts: List<LL>): List<Snap>? {
         return try {
             val body = JSONObject()
                 .put("locations", locs(pts))
@@ -86,15 +89,27 @@ object Roads {
                 .put("verbose", false)
             val arr = JSONArray(post("/locate", body))
             if (arr.length() != pts.size) return null
-            DoubleArray(pts.size) { i ->
+            List(pts.size) { i ->
                 val e = arr.optJSONObject(i)?.optJSONArray("edges")?.optJSONObject(0)
-                if (e != null && e.has("correlated_lat") && e.has("correlated_lon"))
-                    Geo.haversine(pts[i].lat, pts[i].lng, e.getDouble("correlated_lat"), e.getDouble("correlated_lon"))
-                else 0.0
+                if (e != null && e.has("correlated_lat") && e.has("correlated_lon")) {
+                    Snap(
+                        Geo.haversine(pts[i].lat, pts[i].lng, e.getDouble("correlated_lat"), e.getDouble("correlated_lon")),
+                        e.optLong("way_id", 0L),
+                        e.optString("side_of_street", "neither")
+                    )
+                } else {
+                    Snap(0.0, 0L, "neither")
+                }
             }
         } catch (e: Exception) {
             null
         }
+    }
+
+    /** Hai điểm cùng nằm trên MỘT con đường và CÙNG MỘT BÊN đường (không bị lòng đường ngăn cách). */
+    fun sameRoad(a: Snap?, b: Snap?): Boolean {
+        if (a == null || b == null || a.wayId == 0L || a.wayId != b.wayId) return false
+        return a.side == b.side || a.side == "neither" || b.side == "neither"
     }
 
     /** Đường đi xe máy qua các điểm theo thứ tự; null nếu lỗi/mất mạng. */

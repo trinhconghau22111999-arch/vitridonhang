@@ -234,8 +234,12 @@ class MainActivity : AppCompatActivity() {
     private class Mk(val p: Place, val color: Int, val label: String)
     private val CLUSTER_METERS = 12.0
 
-    /** Hai điểm cách nhau trong vòng này thì đi bộ nối thẳng (bỏ qua đường một chiều/cấm xe). */
+    /** Hai điểm cách nhau trong vòng này VÀ cùng một đường, cùng một bên thì đi bộ nối thẳng (bỏ qua một chiều/cấm xe). Hai bên đường thì vẫn phải chạy xe. */
     private val WALK_METERS = 15.0
+
+    /** Chỗ mỗi điểm dính vào đường (cùng đường/cùng bên) - để biết hai điểm sát nhau có đi bộ nối thẳng được không. */
+    private val snapCache = java.util.concurrent.ConcurrentHashMap<String, Roads.Snap>()
+    private fun nodeKey(p: LL) = "${p.lat},${p.lng}"
     /** Trên bản đồ có nhóm điểm chụm không (để vẽ lại khi đổi mức phóng). */
     private var hasClusters = false
 
@@ -2476,10 +2480,12 @@ class MainActivity : AppCompatActivity() {
         val n = pts.size - 1
         val legs = arrayOfNulls<RouteResult>(maxOf(n, 0))
         for (i in 1 until n) legs[i] = legCache[legKey(pts[i], pts[i + 1])]
-        // Chặng ngắn (trong 15 m) đi bộ nối thẳng, không hỏi đường xe máy (được đi ngược chiều)
+        // Chặng ngắn (trong 15 m) giữa hai điểm cùng đường, cùng bên: đi bộ nối thẳng (được đi ngược chiều)
         for (i in 0 until n) {
             val h = Geo.haversine(pts[i], pts[i + 1])
-            if (h <= WALK_METERS) legs[i] = RouteResult(listOf(pts[i], pts[i + 1]), h, h / 1.3)
+            if (h <= WALK_METERS && Roads.sameRoad(snapCache[nodeKey(pts[i])], snapCache[nodeKey(pts[i + 1])])) {
+                legs[i] = RouteResult(listOf(pts[i], pts[i + 1]), h, h / 1.3)
+            }
         }
         var i = 0
         while (i < n) {
@@ -3602,7 +3608,12 @@ class MainActivity : AppCompatActivity() {
                 val road = Roads.table(nodes)
                 // Cộng thêm đoạn lệch khỏi đường của từng điểm (vào + ra), để điểm nằm sâu trong hẻm/ruộng
                 // bị tính đúng chi phí: nó sẽ được xếp vào lúc xe đã nhẹ (cuối tuyến, trên đường về kho)
-                val sp = if (road != null) Roads.spurs(nodes) else null
+                val snaps = if (road != null) Roads.snaps(nodes) else null
+                val sp = snaps?.map { it.spur }
+                if (snaps != null) {
+                    if (snapCache.size > 3000) snapCache.clear()
+                    snaps.forEachIndexed { i, sn -> snapCache[nodeKey(nodes[i])] = sn }
+                }
                 val last = nodes.size - 1
                 val d: Array<DoubleArray> = when {
                     road != null && sp != null -> Array(nodes.size) { i ->
@@ -3616,12 +3627,12 @@ class MainActivity : AppCompatActivity() {
                         DoubleArray(nodes.size) { j -> Geo.haversine(nodes[i], nodes[j]) }
                     }
                 }
-                // Hai điểm sát nhau (trong 15 m): đi bộ thẳng, được đi ngược chiều -> khoảng cách = chim bay,
-                // không cộng đoạn lệch đường, nên các điểm sát nhau luôn được nối liền kế tiếp nhau
+                // Hai điểm sát nhau (trong 15 m) và CÙNG MỘT ĐƯỜNG, CÙNG MỘT BÊN: đi bộ thẳng, được đi ngược chiều ->
+                // khoảng cách = chim bay, nên được nối liền kế tiếp nhau. Hai bên đường thì vẫn tính đường xe máy.
                 for (i in nodes.indices) for (j in nodes.indices) {
                     if (i == j) continue
                     val h = Geo.haversine(nodes[i], nodes[j])
-                    if (h <= WALK_METERS) d[i][j] = h
+                    if (h <= WALK_METERS && Roads.sameRoad(snaps?.get(i), snaps?.get(j))) d[i][j] = h
                 }
 
                 // Tính lại toàn bộ thứ tự ngắn nhất từ vị trí hiện tại, kết thúc tại điểm kết thúc; số thứ tự đánh lại 1, 2, 3...
