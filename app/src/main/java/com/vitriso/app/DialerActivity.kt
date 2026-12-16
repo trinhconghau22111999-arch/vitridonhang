@@ -40,6 +40,18 @@ class DialerActivity : AppCompatActivity() {
     private var callBtn: Button? = null
     private val simBtns = ArrayList<Button>()
 
+    // Gợi ý số: tìm trong danh bạ máy, địa điểm đã lưu trong app và danh bạ cũ (sao lưu) của app
+    private data class Cand(val name: String, val phone: String, val k: String)
+    private var phoneCands: List<Cand> = emptyList()
+    private var appCands: List<Cand> = emptyList()
+    private var loadingPhone = false
+    private lateinit var sugg: LinearLayout
+
+    /** Chỉ giữ chữ số; 84xxxxxxxxx coi như 0xxxxxxxxx để +84 và 0 đều khớp. */
+    private fun numKey(s: String): String = s.filter { it.isDigit() }.let {
+        if (it.startsWith("84") && it.length > 9) "0" + it.substring(2) else it
+    }
+
     private val phonePermLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) {
             loadSimButtons(false)
@@ -47,7 +59,10 @@ class DialerActivity : AppCompatActivity() {
         }
 
     private val contactsPermLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { show() }
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+            loadPhoneContacts()
+            show()
+        }
 
     private val permLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
@@ -196,7 +211,12 @@ class DialerActivity : AppCompatActivity() {
         root.addView(msgRow)
 
         // Đẩy nút Lịch sử cuộc gọi xuống dưới cùng màn hình
-        root.addView(View(this), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        // Vùng gợi ý số khớp (danh bạ máy + danh bạ app), cuộn được
+        sugg = LinearLayout(this)
+        sugg.orientation = LinearLayout.VERTICAL
+        val suggScroll = android.widget.ScrollView(this)
+        suggScroll.addView(sugg, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        root.addView(suggScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         val hist = Button(this)
         hist.text = "Lịch sử cuộc gọi"
         hist.isAllCaps = false
@@ -209,6 +229,8 @@ class DialerActivity : AppCompatActivity() {
         root.addView(hist)
 
         setContentView(root)
+        reloadAppCands()
+        loadPhoneContacts()
         loadSimButtons()
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE) ==
             PackageManager.PERMISSION_GRANTED
@@ -220,6 +242,62 @@ class DialerActivity : AppCompatActivity() {
             sb.append(d.schemeSpecificPart ?: "")
             show()
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        reloadAppCands()
+        loadPhoneContacts()
+        show()
+    }
+
+    /** Địa điểm đã lưu + danh bạ cũ đã sao lưu trong app. */
+    private fun reloadAppCands() {
+        try {
+            val list = ArrayList<Cand>()
+            for (p in SyncHub.db(applicationContext).allPlaces()) {
+                if (Phone.isNoPhone(p.phone)) continue
+                list.add(Cand(p.name, p.phone, numKey(p.phone)))
+            }
+            for ((n, ph) in OldContactsActivity.loadPairs(this)) list.add(Cand(n, ph, numKey(ph)))
+            appCands = list
+        } catch (e: Exception) {
+        }
+    }
+
+    /** Đọc toàn bộ danh bạ máy một lần (nền) để tìm số khi gõ. */
+    private fun loadPhoneContacts() {
+        if (loadingPhone) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) return
+        loadingPhone = true
+        val cr = applicationContext.contentResolver
+        Thread {
+            val list = ArrayList<Cand>()
+            try {
+                cr.query(
+                    ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                    arrayOf(
+                        ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                        ContactsContract.CommonDataKinds.Phone.NUMBER
+                    ), null, null, null
+                )?.use { c ->
+                    while (c.moveToNext()) {
+                        val n = c.getString(0)?.trim().orEmpty()
+                        val ph = c.getString(1)?.trim().orEmpty()
+                        val k = numKey(ph)
+                        if (k.isNotEmpty()) list.add(Cand(if (n.isEmpty()) ph else n, ph, k))
+                    }
+                }
+            } catch (e: Exception) {
+            }
+            runOnUiThread {
+                phoneCands = list
+                loadingPhone = false
+                if (!isFinishing) show()
+            }
+        }.start()
     }
 
     private fun add(s: String) {
@@ -239,7 +317,38 @@ class DialerActivity : AppCompatActivity() {
 
     private fun show() {
         tvNumber.text = sb.toString()
-        showName(contactName(sb.toString()) ?: "")
+        val q = numKey(sb.toString())
+        val all = if (q.length >= 3) phoneCands + appCands else emptyList()
+        val exact = all.firstOrNull { it.k == q }
+        showName(contactName(sb.toString()) ?: exact?.name ?: "")
+        showSuggestions(q, all)
+    }
+
+    /** Hiện tối đa 6 số có chứa dãy số đang gõ, bấm vào để điền số đó. */
+    private fun showSuggestions(q: String, all: List<Cand>) {
+        sugg.removeAllViews()
+        if (q.length < 3) return
+        val seen = HashSet<String>()
+        val found = all.filter { it.k != q && it.k.contains(q) && seen.add(it.k) }.take(6)
+        for (c in found) {
+            val t = TextView(this)
+            t.text = c.name + "\n☎ " + c.phone
+            t.textSize = 16f
+            t.setTextColor(Color.BLACK)
+            t.setPadding(dp(16), dp(8), dp(16), dp(8))
+            val bg = android.graphics.drawable.GradientDrawable()
+            bg.setColor(Color.parseColor("#EEEEEE"))
+            bg.cornerRadius = dp(12).toFloat()
+            t.background = bg
+            t.setOnClickListener {
+                sb.setLength(0)
+                sb.append(c.phone.filter { ch -> ch.isDigit() || ch == '+' }.take(30))
+                show()
+            }
+            val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            lp.setMargins(dp(6), dp(3), dp(6), dp(3))
+            sugg.addView(t, lp)
+        }
     }
 
     /** Tên dài: thu nhỏ chữ (22sp → 14sp) cho vừa 1 dòng; vẫn dài thì để 14sp và cho vuốt ngang. */

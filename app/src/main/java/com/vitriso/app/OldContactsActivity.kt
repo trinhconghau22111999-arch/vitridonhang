@@ -292,6 +292,9 @@ class OldContactsActivity : AppCompatActivity() {
     }
 
     companion object {
+        /** Danh bạ đã sao lưu trong app: danh sách (tên, số) để trang bàn phím tìm. */
+        fun loadPairs(ctx: Context): List<Pair<String, String>> = load(ctx).map { it.name to it.phone }
+
         private fun file(ctx: Context) = File(ctx.filesDir, "old_contacts.json")
 
         private fun load(ctx: Context): List<Item> = try {
