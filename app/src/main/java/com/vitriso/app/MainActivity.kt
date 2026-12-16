@@ -15,6 +15,7 @@ import android.text.style.ForegroundColorSpan
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.graphics.Canvas
+import android.graphics.DashPathEffect
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.drawable.BitmapDrawable
@@ -2967,6 +2968,31 @@ class MainActivity : AppCompatActivity() {
         map.overlays.add(m)
     }
 
+    /** Điểm gần nhất trên đường [line] so với [p] (xấp xỉ phẳng) và khoảng cách tới đó (mét). */
+    private fun nearestOnLine(line: List<LL>, p: LL): Pair<LL, Double>? {
+        if (line.size < 2) return null
+        val k = Math.cos(Math.toRadians(p.lat))
+        var best: LL? = null
+        var bd = Double.MAX_VALUE
+        for (i in 0 until line.size - 1) {
+            val a = line[i]
+            val b = line[i + 1]
+            val ax = (a.lng - p.lng) * k
+            val ay = a.lat - p.lat
+            val dx = (b.lng - p.lng) * k - ax
+            val dy = (b.lat - p.lat) - ay
+            val len2 = dx * dx + dy * dy
+            val t = (if (len2 > 0.0) -(ax * dx + ay * dy) / len2 else 0.0).coerceIn(0.0, 1.0)
+            val q = LL(a.lat + (b.lat - a.lat) * t, a.lng + (b.lng - a.lng) * t)
+            val dd = Geo.haversine(p, q)
+            if (dd < bd) {
+                bd = dd
+                best = q
+            }
+        }
+        return best?.let { it to bd }
+    }
+
     private fun refreshMap() {
         map.overlays.clear()
         map.overlays.add(rotationOverlay)
@@ -2979,6 +3005,20 @@ class MainActivity : AppCompatActivity() {
             pl.outlinePaint.strokeWidth = dp(5).toFloat()
             map.overlays.add(pl)
             map.overlays.add(ArrowLineOverlay(pts.map { GeoPoint(it.lat, it.lng) }, resources.displayMetrics.density))
+        }
+        // Điểm nằm lệch khỏi đường: nối nét đứt từ điểm tới chỗ gần nhất trên tuyến để thấy rõ xe rẽ vào đó
+        routeLine?.let { line ->
+            routeOrder?.forEach { stop ->
+                val near = nearestOnLine(line, LL(stop.lat, stop.lng)) ?: return@forEach
+                if (near.second > 8.0) {
+                    val spur = Polyline()
+                    spur.setPoints(listOf(GeoPoint(stop.lat, stop.lng), GeoPoint(near.first.lat, near.first.lng)))
+                    spur.outlinePaint.color = red
+                    spur.outlinePaint.strokeWidth = dp(3).toFloat()
+                    spur.outlinePaint.pathEffect = DashPathEffect(floatArrayOf(dp(6).toFloat(), dp(5).toFloat()), 0f)
+                    map.overlays.add(spur)
+                }
+            }
         }
         dirLine?.let { pts ->
             val pl = Polyline()
@@ -3552,8 +3592,21 @@ class MainActivity : AppCompatActivity() {
                 nodes.add(endLL)
 
                 val road = Roads.table(nodes)
-                val d: Array<DoubleArray> = road ?: Array(nodes.size) { i ->
-                    DoubleArray(nodes.size) { j -> Geo.haversine(nodes[i], nodes[j]) }
+                // Cộng thêm đoạn lệch khỏi đường của từng điểm (vào + ra), để điểm nằm sâu trong hẻm/ruộng
+                // bị tính đúng chi phí: nó sẽ được xếp vào lúc xe đã nhẹ (cuối tuyến, trên đường về kho)
+                val sp = if (road != null) Roads.spurs(nodes) else null
+                val last = nodes.size - 1
+                val d: Array<DoubleArray> = when {
+                    road != null && sp != null -> Array(nodes.size) { i ->
+                        DoubleArray(nodes.size) { j ->
+                            if (i == j || (i == 0 && j == last) || (i == last && j == 0)) road[i][j]
+                            else road[i][j] + sp[i] + sp[j]
+                        }
+                    }
+                    road != null -> road
+                    else -> Array(nodes.size) { i ->
+                        DoubleArray(nodes.size) { j -> Geo.haversine(nodes[i], nodes[j]) }
+                    }
                 }
 
                 // Tính lại toàn bộ thứ tự ngắn nhất từ vị trí hiện tại, kết thúc tại điểm kết thúc; số thứ tự đánh lại 1, 2, 3...

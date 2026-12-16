@@ -73,6 +73,30 @@ object Roads {
         }
     }
 
+    /**
+     * Độ lệch (mét) từ mỗi điểm tới chỗ gần nhất trên đường xe máy (đoạn phải rẽ vào hẻm/ruộng/sân để tới điểm).
+     * Ma trận khoảng cách của máy chủ chỉ tính giữa hai điểm đã "dính" vào đường nên bỏ sót đoạn này.
+     * null nếu lỗi/mất mạng (khi đó coi như không lệch).
+     */
+    fun spurs(pts: List<LL>): DoubleArray? {
+        return try {
+            val body = JSONObject()
+                .put("locations", locs(pts))
+                .put("costing", COSTING)
+                .put("verbose", false)
+            val arr = JSONArray(post("/locate", body))
+            if (arr.length() != pts.size) return null
+            DoubleArray(pts.size) { i ->
+                val e = arr.optJSONObject(i)?.optJSONArray("edges")?.optJSONObject(0)
+                if (e != null && e.has("correlated_lat") && e.has("correlated_lon"))
+                    Geo.haversine(pts[i].lat, pts[i].lng, e.getDouble("correlated_lat"), e.getDouble("correlated_lon"))
+                else 0.0
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     /** Đường đi xe máy qua các điểm theo thứ tự; null nếu lỗi/mất mạng. */
     fun route(pts: List<LL>): RouteResult? {
         return try {
