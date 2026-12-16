@@ -233,6 +233,9 @@ class MainActivity : AppCompatActivity() {
     // Nhiều vị trí cùng một chỗ gộp thành một cụm; bấm cụm thì tỏa ra thành vòng tròn nối dây về điểm giữa
     private class Mk(val p: Place, val color: Int, val label: String)
     private val CLUSTER_METERS = 12.0
+
+    /** Hai điểm cách nhau trong vòng này thì đi bộ nối thẳng (bỏ qua đường một chiều/cấm xe). */
+    private val WALK_METERS = 15.0
     /** Trên bản đồ có nhóm điểm chụm không (để vẽ lại khi đổi mức phóng). */
     private var hasClusters = false
 
@@ -2473,6 +2476,11 @@ class MainActivity : AppCompatActivity() {
         val n = pts.size - 1
         val legs = arrayOfNulls<RouteResult>(maxOf(n, 0))
         for (i in 1 until n) legs[i] = legCache[legKey(pts[i], pts[i + 1])]
+        // Chặng ngắn (trong 15 m) đi bộ nối thẳng, không hỏi đường xe máy (được đi ngược chiều)
+        for (i in 0 until n) {
+            val h = Geo.haversine(pts[i], pts[i + 1])
+            if (h <= WALK_METERS) legs[i] = RouteResult(listOf(pts[i], pts[i + 1]), h, h / 1.3)
+        }
         var i = 0
         while (i < n) {
             if (legs[i] != null) { i++; continue }
@@ -3607,6 +3615,13 @@ class MainActivity : AppCompatActivity() {
                     else -> Array(nodes.size) { i ->
                         DoubleArray(nodes.size) { j -> Geo.haversine(nodes[i], nodes[j]) }
                     }
+                }
+                // Hai điểm sát nhau (trong 15 m): đi bộ thẳng, được đi ngược chiều -> khoảng cách = chim bay,
+                // không cộng đoạn lệch đường, nên các điểm sát nhau luôn được nối liền kế tiếp nhau
+                for (i in nodes.indices) for (j in nodes.indices) {
+                    if (i == j) continue
+                    val h = Geo.haversine(nodes[i], nodes[j])
+                    if (h <= WALK_METERS) d[i][j] = h
                 }
 
                 // Tính lại toàn bộ thứ tự ngắn nhất từ vị trí hiện tại, kết thúc tại điểm kết thúc; số thứ tự đánh lại 1, 2, 3...
