@@ -317,10 +317,10 @@ class InCallActivity : AppCompatActivity() {
         }
         val num = c.details?.handle?.schemeSpecificPart ?: ""
         val shown = if (num.isEmpty()) "Số không rõ" else num
-        val saved = Phone.normalize(num)?.let { db.getPlace(it) }
-        tvName.text = saved?.name ?: shown
+        val callerName = CallerName.resolve(applicationContext, db, num)
+        tvName.text = callerName ?: shown
         tvNumber.text = shown
-        tvNumber.visibility = if (saved != null) View.VISIBLE else View.GONE
+        tvNumber.visibility = if (callerName != null) View.VISIBLE else View.GONE
 
         val ringing = c.state == Call.STATE_RINGING
         tvStatus.text = when (c.state) {

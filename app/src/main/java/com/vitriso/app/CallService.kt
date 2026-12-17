@@ -267,7 +267,7 @@ class CallService : InCallService() {
             flags
         )
         val num = c.details?.handle?.schemeSpecificPart ?: ""
-        val name = Phone.normalize(num)?.let { db.getPlace(it)?.name } ?: num.ifEmpty { "Số không rõ" }
+        val name = CallerName.resolve(applicationContext, db, num) ?: num.ifEmpty { "Số không rõ" }
         val text = when (c.state) {
             Call.STATE_DIALING, Call.STATE_CONNECTING -> "Đang gọi…"
             Call.STATE_HOLDING -> "Đang giữ cuộc gọi"
