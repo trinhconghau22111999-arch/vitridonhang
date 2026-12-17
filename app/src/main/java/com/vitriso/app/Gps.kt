@@ -84,6 +84,9 @@ class GpsSession(
         }
     }
 
+    /** Đưa vào một điểm GPS đã có sẵn (còn mới) để khỏi phải chờ từ đầu. */
+    fun seed(l: Location) = add(l)
+
     private fun add(l: Location) {
         if (finished || !l.hasAccuracy()) return
         val ageMs = (SystemClock.elapsedRealtimeNanos() - l.elapsedRealtimeNanos) / 1_000_000L

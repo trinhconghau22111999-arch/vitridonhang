@@ -310,6 +310,13 @@ class InCallActivity : AppCompatActivity() {
     private fun refresh() {
         val c = CallHolder.current()
         if (c == null) {
+            // Không còn cuộc gọi: gỡ luôn thông báo "Đang gọi" còn treo (nếu có)
+            try {
+                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+                nm.cancel(CallService.ONGOING_ID)
+                nm.cancel(CallService.NOTIF_ID)
+            } catch (_: Exception) {
+            }
             handler.removeCallbacks(tick)
             handler.postDelayed({ if (CallHolder.current() == null) finish() }, 500)
             tvStatus.text = "Đã kết thúc"

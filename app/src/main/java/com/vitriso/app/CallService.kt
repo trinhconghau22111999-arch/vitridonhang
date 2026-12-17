@@ -38,11 +38,28 @@ class CallService : InCallService() {
 
     // Canh giữ: nếu không còn cuộc gọi nào sống mà thông báo vẫn còn thì gỡ ngay (phòng khi hệ thống không báo kết thúc)
     private val watchdog = Handler(Looper.getMainLooper())
+    private var watchCount = 0
+    private var noCallTicks = 0
     private val watchTick = object : Runnable {
         override fun run() {
+            watchCount++
+            // Hệ thống báo không còn cuộc gọi nào mà danh sách của mình vẫn giữ: coi như đã kết thúc
+            val sysInCall = try {
+                (getSystemService(Context.TELECOM_SERVICE) as TelecomManager).isInCall
+            } catch (e: Exception) {
+                true
+            }
+            noCallTicks = if (!sysInCall) noCallTicks + 1 else 0
+            if (noCallTicks >= 2 && CallHolder.calls.isNotEmpty()) {
+                CallHolder.calls.clear()
+                CallHolder.changed()
+            }
             if (!CallHolder.hasLiveCall()) {
                 cancelOngoing()
                 cancelNotif()
+            } else if (watchCount % 10 == 0) {
+                // Làm mới hạn của thông báo (xem ONGOING_TIMEOUT_MS)
+                updateOngoing()
             }
             watchdog.postDelayed(this, 3000)
         }
@@ -307,6 +324,8 @@ class CallService : InCallService() {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            // Tự gỡ nếu app bị hệ thống tắt giữa cuộc gọi (không còn ai làm mới): tối đa 90 giây là biến mất
+            .setTimeoutAfter(ONGOING_TIMEOUT_MS)
             .setContentIntent(open)
             .addAction(0, "Kết thúc", hang)
         val t = c.details?.connectTimeMillis ?: 0L
@@ -351,5 +370,6 @@ class CallService : InCallService() {
         const val NOTIF_ID = 4711
         const val ONGOING_ID = 4712
         const val REC_ID = 4713
+        const val ONGOING_TIMEOUT_MS = 90_000L
     }
 }

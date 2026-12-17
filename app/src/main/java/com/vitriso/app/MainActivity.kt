@@ -156,10 +156,11 @@ class MainActivity : AppCompatActivity() {
     private var viewerPhone: String? = null
     private val MAX_PHOTOS = 3
 
-    // Tự chọn điểm đã lưu khi đứng gần nó
-    private val NEAR_METERS = 30.0
-    private var autoPhone: String? = null
+    // (Đã bỏ tính năng tự mở vị trí đã lưu khi đứng gần nó)
     private var lastDrawn: Location? = null
+    /** Điểm GPS mới nhất từ bộ theo dõi (kể cả điểm sai số lớn) để dự phòng khi lưu vị trí. */
+    private var rawFix: Location? = null
+    private var preciseCancelled = false
     private val watch by lazy { LocationWatch(this) { loc -> onWatchFix(loc) } }
     private var captureFor: String? = null
     private var captureFile: File? = null
@@ -276,6 +277,8 @@ class MainActivity : AppCompatActivity() {
 
     /** Lớp phủ "Đang tạo chuyến đi…" (vòng xoay) và cờ đang tạo chuyến. */
     private lateinit var tripOverlay: FrameLayout
+    private lateinit var tripLabel: TextView
+    private var searching = false
     private var tripBuilding = false
     private var centered = false
 
@@ -556,7 +559,12 @@ class MainActivity : AppCompatActivity() {
                 ?: i.dataString?.removePrefix("tel:")?.let { android.net.Uri.decode(it) }
             i.action = null
         }
-        if (text != null) searchWhenReady(text)
+        if (text != null) {
+            setSearching(true)
+            // Phòng khi bản đồ không dựng xong: không để lớp che kẹt mãi
+            uiHandler.postDelayed({ setSearching(false) }, 6000)
+            searchWhenReady(text)
+        }
     }
 
     /**
@@ -569,14 +577,14 @@ class MainActivity : AppCompatActivity() {
         dismissOverlays()
         (Phone.normalize(text) ?: text.trim()).let { etPhone.setText(it) }
         if (map.width > 0 && map.height > 0) {
-            handleText(text)
+            handleTextFromApp(text)
             return
         }
         map.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
             override fun onGlobalLayout() {
                 if (map.width == 0 || map.height == 0) return
                 map.viewTreeObserver.removeOnGlobalLayoutListener(this)
-                map.post { handleText(text) }
+                map.post { handleTextFromApp(text) }
             }
         })
     }
@@ -1284,6 +1292,7 @@ class MainActivity : AppCompatActivity() {
         tripBox.gravity = Gravity.CENTER_HORIZONTAL
         tripBox.addView(android.widget.ProgressBar(this), LinearLayout.LayoutParams(dp(64), dp(64)))
         val tripText = TextView(this)
+        tripLabel = tripText
         tripText.text = "Đang tạo chuyến đi…"
         tripText.textSize = 18f
         tripText.setTextColor(Color.parseColor("#37474F"))
@@ -1348,6 +1357,15 @@ class MainActivity : AppCompatActivity() {
         return best
     }
 
+    /** Điểm vị trí mới nhất còn trong [maxAgeMs] (từ bộ theo dõi hoặc hệ thống), hoặc null. */
+    private fun recentFix(maxAgeMs: Long): Location? {
+        val now = SystemClock.elapsedRealtimeNanos()
+        val cands = listOfNotNull(rawFix, curLoc, if (hasPerm()) lastKnown() else null)
+        return cands
+            .filter { (now - it.elapsedRealtimeNanos) / 1_000_000L <= maxAgeMs }
+            .minByOrNull { if (it.hasAccuracy()) it.accuracy else 9999f }
+    }
+
     /** Lấy nhanh vị trí hiện tại (tối đa 8 giây) cho khoảng cách / chỉ đường / tuyến đường. */
     private fun getLocation(cb: (Location?) -> Unit) {
         val c = curLoc
@@ -1372,6 +1390,7 @@ class MainActivity : AppCompatActivity() {
 
     /** Lấy vị trí CHÍNH XÁC để lưu: dò GPS tới 25 giây, hiện sai số trực tiếp, có thể bấm "Dùng ngay". */
     private fun getPreciseLocation(cb: (Location?) -> Unit) {
+        preciseCancelled = false
         withPermission { ok ->
             if (!ok) {
                 cb(null)
@@ -1388,17 +1407,22 @@ class MainActivity : AppCompatActivity() {
                 .setCancelable(false)
                 .setPositiveButton("Dùng ngay") { _, _ -> session?.finish() }
                 .setNegativeButton("Hủy") { _, _ ->
+                    preciseCancelled = true
                     session?.cancel()
                     cb(null)
                 }
                 .create()
             session = GpsSession(this, 25000L, 6f, { }, { loc ->
                 if (dialog.isShowing) dialog.dismiss()
-                if (loc != null) curLoc = loc
-                cb(loc)
+                // Chưa dò được điểm nào: dùng điểm GPS vừa có (trong 90 giây) thay vì báo lỗi
+                val r = loc ?: recentFix(90_000L)
+                if (r != null) curLoc = r
+                cb(r)
             })
             dialog.show()
             session?.start()
+            // Dùng ngay điểm GPS đang có sẵn từ bộ theo dõi để không phải chờ từ đầu
+            recentFix(15_000L)?.let { session?.seed(it) }
         }
     }
 
@@ -1407,6 +1431,16 @@ class MainActivity : AppCompatActivity() {
     private fun today(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
     private fun normalize(raw: String): String? = Phone.normalize(raw)
+
+    /** Tìm số từ app khác: xong thì gỡ lớp che. Vị trí đã lưu: chờ bản đồ căn giữa xong mới hiện. */
+    private fun handleTextFromApp(raw: String) {
+        try {
+            handleText(raw)
+        } finally {
+            val saved = selected != null && unsavedPage.visibility != View.VISIBLE
+            if (saved) map.postDelayed({ setSearching(false) }, 700) else setSearching(false)
+        }
+    }
 
     private fun handleText(raw: String) {
         if (raw.trim() == "#") {
@@ -1468,6 +1502,8 @@ class MainActivity : AppCompatActivity() {
         infoRow.visibility = View.GONE
         unsavedPage.visibility = View.VISIBLE
         refreshCallButtons()
+        // Làm nóng GPS ngay để lúc bấm Lưu vị trí đã có sẵn điểm
+        if (hasPerm()) { watch.start(); getLocation { } }
         if (!Sims.hasPermission(this) && !askedPhoneState) {
             askedPhoneState = true
             phoneStatePermLauncher.launch(Manifest.permission.READ_PHONE_STATE)
@@ -1529,10 +1565,13 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun startSaveFlow(phone: String) {
+    private fun startSaveFlow(phone: String, retry: Boolean = true) {
         getPreciseLocation { loc ->
             if (loc == null) {
-                toast("Chưa lấy được vị trí. Hãy bật GPS rồi thử lại.")
+                if (preciseCancelled) return@getPreciseLocation
+                // Lần đầu GPS chưa kịp bắt: tự dò lại một lần nữa thay vì bắt bấm lưu lại
+                if (retry) startSaveFlow(phone, false)
+                else toast("Chưa lấy được vị trí. Hãy bật GPS rồi thử lại.")
             } else {
                 askNameAndSave(phone, loc)
             }
@@ -2471,9 +2510,9 @@ class MainActivity : AppCompatActivity() {
 
     /** Mỗi lần có vị trí mới: cập nhật khoảng cách và tự chọn điểm đã lưu nếu vừa vào vùng gần nó. */
     private fun onWatchFix(loc: Location) {
+        rawFix = loc
         if (loc.hasAccuracy() && loc.accuracy > 40f) return
         curLoc = loc
-        autoSelectNearby(loc)
         updateInfo()
         val last = lastDrawn
         if (last == null || last.distanceTo(loc) > 15f) {
@@ -2491,24 +2530,6 @@ class MainActivity : AppCompatActivity() {
         if (Geo.haversine(s0.lat, s0.lng, cur.latitude, cur.longitude) >= 30.0) {
             fastRecompute("")
         }
-    }
-
-    private fun autoSelectNearby(loc: Location) {
-        if (tripBuilding) return // đang tạo chuyến đi thì không tự chọn điểm
-        // Đang quét mã hoặc chụp ảnh cho một vị trí thì không đổi vị trí đang hiện
-        if (trackPhone != null || captureFor != null) return
-        // Đang mở trang khác (số chưa lưu, chụp ảnh, xem ảnh) thì chưa đổi
-        if (unsavedPage.visibility == View.VISIBLE || photoPage.visibility == View.VISIBLE ||
-            photoViewer.visibility == View.VISIBLE
-        ) return
-        val nearest = db.allPlaces()
-            .map { it to Geo.haversine(loc.latitude, loc.longitude, it.lat, it.lng) }
-            .filter { it.second <= NEAR_METERS }
-            .minByOrNull { it.second }?.first
-        val phone = nearest?.phone
-        if (phone == autoPhone) return
-        autoPhone = phone
-        if (nearest != null) showPlace(nearest, moveMap = false)
     }
 
     private fun legKey(a: LL, b: LL) = "${a.lat},${a.lng}>${b.lat},${b.lng}"
@@ -3643,6 +3664,28 @@ class MainActivity : AppCompatActivity() {
             tripOverlay.bringToFront()
         } else {
             tripOverlay.visibility = View.GONE
+            bottomPanel.visibility = if (fullMap) View.GONE else View.VISIBLE
+        }
+        fitMapAbovePanel()
+        placeFullMapButton()
+    }
+
+    /** Đang tìm số điện thoại từ app khác: che vị trí đang xem trước đó, hiện vòng xoay cho tới khi kết quả mới sẵn sàng. */
+    private fun setSearching(on: Boolean) {
+        if (on == searching) return
+        searching = on
+        if (on) {
+            clearSelection()
+            updateInfo()
+            bottomPanel.visibility = View.GONE
+            tripLabel.text = "Đang tìm vị trí…"
+            tripOverlay.setBackgroundColor(Color.WHITE)
+            tripOverlay.visibility = View.VISIBLE
+            tripOverlay.bringToFront()
+        } else {
+            tripOverlay.visibility = View.GONE
+            tripOverlay.setBackgroundColor(Color.parseColor("#B3FFFFFF"))
+            tripLabel.text = "Đang tạo chuyến đi…"
             bottomPanel.visibility = if (fullMap) View.GONE else View.VISIBLE
         }
         fitMapAbovePanel()
