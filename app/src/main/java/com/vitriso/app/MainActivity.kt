@@ -1396,15 +1396,20 @@ class MainActivity : AppCompatActivity() {
                 cb(null)
                 return@withPermission
             }
-            // Tự dò và tự chọn điểm chính xác nhất, không hiện bảng, không cần bấm "Dùng ngay"
-            toast("Đang lấy vị trí chính xác…")
-            val session = GpsSession(this, 25000L, 6f, { }, { loc ->
+            // Bấm Lưu là lưu ngay: dùng điểm GPS thật vừa nhận (trong 15 giây, chọn điểm sai số nhỏ nhất),
+            // bộ theo dõi GPS luôn chạy nên gần như lúc nào cũng có sẵn, không phải chờ dò
+            val now = recentFix(15_000L)
+            if (now != null) {
+                curLoc = now
+                cb(now)
+                return@withPermission
+            }
+            // Hiếm: chưa có điểm GPS nào vừa nhận (vừa bật GPS) thì mới phải đợi điểm đầu tiên, tối đa 8 giây
+            toast("Đang lấy vị trí…")
+            GpsSession(this, 8000L, 30f, { }, { loc ->
                 if (loc != null) curLoc = loc
                 cb(loc)
-            })
-            session.start()
-            // Dùng ngay điểm GPS đang có sẵn từ bộ theo dõi để không phải chờ từ đầu
-            recentFix(15_000L)?.let { session.seed(it) }
+            }).start()
         }
     }
 
