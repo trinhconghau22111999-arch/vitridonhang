@@ -1414,10 +1414,8 @@ class MainActivity : AppCompatActivity() {
                 .create()
             session = GpsSession(this, 25000L, 6f, { }, { loc ->
                 if (dialog.isShowing) dialog.dismiss()
-                // Chưa dò được điểm nào: dùng điểm GPS vừa có (trong 90 giây) thay vì báo lỗi
-                val r = loc ?: recentFix(90_000L)
-                if (r != null) curLoc = r
-                cb(r)
+                if (loc != null) curLoc = loc
+                cb(loc)
             })
             dialog.show()
             session?.start()
