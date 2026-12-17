@@ -1396,31 +1396,15 @@ class MainActivity : AppCompatActivity() {
                 cb(null)
                 return@withPermission
             }
-            val tv = TextView(this)
-            tv.text = "Đang dò GPS để lấy vị trí chính xác…\nĐứng ngoài trời hoặc gần cửa sổ sẽ chính xác hơn."
-            tv.textSize = 16f
-            tv.setPadding(dp(24), dp(16), dp(24), dp(8))
-            var session: GpsSession? = null
-            val dialog = TrackedBuilder(this)
-                .setTitle("Đang lấy vị trí chính xác")
-                .setView(tv)
-                .setCancelable(false)
-                .setPositiveButton("Dùng ngay") { _, _ -> session?.finish() }
-                .setNegativeButton("Hủy") { _, _ ->
-                    preciseCancelled = true
-                    session?.cancel()
-                    cb(null)
-                }
-                .create()
-            session = GpsSession(this, 25000L, 6f, { }, { loc ->
-                if (dialog.isShowing) dialog.dismiss()
+            // Tự dò và tự chọn điểm chính xác nhất, không hiện bảng, không cần bấm "Dùng ngay"
+            toast("Đang lấy vị trí chính xác…")
+            val session = GpsSession(this, 25000L, 6f, { }, { loc ->
                 if (loc != null) curLoc = loc
                 cb(loc)
             })
-            dialog.show()
-            session?.start()
+            session.start()
             // Dùng ngay điểm GPS đang có sẵn từ bộ theo dõi để không phải chờ từ đầu
-            recentFix(15_000L)?.let { session?.seed(it) }
+            recentFix(15_000L)?.let { session.seed(it) }
         }
     }
 
