@@ -3763,7 +3763,9 @@ class MainActivity : AppCompatActivity() {
                     routeLine?.forEach { all.add(GeoPoint(it.lat, it.lng)) }
                     wp.forEach { all.add(GeoPoint(it.lat, it.lng)) }
                     // chờ bảng thông tin dưới dựng lại xong rồi mới căn bản đồ
-                    map.postDelayed({ fitRoute(all) }, 250)
+                    // Tạo xong: đưa vị trí hiện tại về tâm bản đồ đang xem (giữ nguyên mức phóng), tránh bản đồ đang lướt xa
+                    map.postDelayed({ centerOnLocation(startLL) }, 250)
+                    map.postDelayed({ centerOnLocation(startLL) }, 700)
                 }
               } catch (e: Exception) {
                 runOnUiThread {
@@ -3773,6 +3775,23 @@ class MainActivity : AppCompatActivity() {
                 }
               }
             }
+        }
+    }
+
+    /** Đặt một toạ độ ở chính giữa vùng nhìn thấy của bản đồ (giữa thanh trên và bảng dưới), không đổi mức phóng. */
+    private fun centerOnLocation(ll: LL) {
+        try {
+            map.mapOrientation = 0f
+            val w = map.width
+            val h = map.height
+            if (w == 0 || h == 0) return
+            val visTop = topPanel.height
+            val visBottom = if (bottomPanel.height > 0 && bottomPanel.top > visTop) bottomPanel.top else h
+            val cy = (visTop + visBottom) / 2
+            val proj = map.projection
+            val pt = proj.toPixels(GeoPoint(ll.lat, ll.lng), null)
+            map.controller.setCenter(proj.fromPixels(pt.x, pt.y + (h / 2 - cy)))
+        } catch (e: Exception) {
         }
     }
 
