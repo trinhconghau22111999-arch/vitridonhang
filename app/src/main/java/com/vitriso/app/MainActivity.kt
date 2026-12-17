@@ -509,6 +509,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        CallService.clearStaleNotifications(applicationContext)
         purgeOldTracking()
         clearStaleCallNotifications()
         SyncService.ensure(applicationContext)

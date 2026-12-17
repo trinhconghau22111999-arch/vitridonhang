@@ -8,6 +8,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.telecom.TelecomManager
 import android.telecom.Call
 import android.telecom.CallAudioState
 import android.telecom.InCallService
@@ -33,13 +36,35 @@ class CallService : InCallService() {
         }
     }
 
+    // Canh giữ: nếu không còn cuộc gọi nào sống mà thông báo vẫn còn thì gỡ ngay (phòng khi hệ thống không báo kết thúc)
+    private val watchdog = Handler(Looper.getMainLooper())
+    private val watchTick = object : Runnable {
+        override fun run() {
+            if (!CallHolder.hasLiveCall()) {
+                cancelOngoing()
+                cancelNotif()
+            }
+            watchdog.postDelayed(this, 3000)
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         CallHolder.service = this
         CallHolder.serviceListener = { updateOngoing() }
+        watchdog.post(watchTick)
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        // Hệ thống ngắt dịch vụ khi không còn cuộc gọi: gỡ sạch thông báo
+        CallHolder.calls.clear()
+        cancelOngoing()
+        cancelNotif()
+        return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
+        watchdog.removeCallbacks(watchTick)
         stopRecording()
         CallHolder.serviceListener = null
         cancelOngoing()
@@ -66,6 +91,7 @@ class CallService : InCallService() {
         call.unregisterCallback(recCb)
         CallHolder.remove(call)
         cancelNotif()
+        if (!CallHolder.hasLiveCall()) cancelOngoing()
         if (CallHolder.calls.isEmpty() && isRecording()) {
             val where = stopRecording()
             Toast.makeText(
@@ -306,6 +332,22 @@ class CallService : InCallService() {
     }
 
     companion object {
+        /**
+         * Gỡ thông báo cuộc gọi bị kẹt (vd. app bị hệ thống tắt giữa cuộc gọi nên không kịp tự gỡ).
+         * Gọi khi mở app: nếu máy không còn trong cuộc gọi nào thì xoá.
+         */
+        fun clearStaleNotifications(ctx: Context) {
+            try {
+                if (CallHolder.hasLiveCall()) return
+                val tm = ctx.getSystemService(Context.TELECOM_SERVICE) as TelecomManager
+                if (tm.isInCall) return
+                val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                nm.cancel(ONGOING_ID)
+                nm.cancel(NOTIF_ID)
+            } catch (e: Exception) {
+            }
+        }
+
         const val NOTIF_ID = 4711
         const val ONGOING_ID = 4712
         const val REC_ID = 4713

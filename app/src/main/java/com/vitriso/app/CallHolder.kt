@@ -32,7 +32,12 @@ object CallHolder {
     fun current(): Call? =
         calls.firstOrNull { it.state == Call.STATE_RINGING } ?: calls.lastOrNull()
 
+    /** Cuộc gọi còn sống (chưa kết thúc). */
+    fun hasLiveCall(): Boolean = calls.any { it.state != Call.STATE_DISCONNECTED }
+
     fun changed() {
+        // Cuộc gọi đã kết thúc thì bỏ khỏi danh sách ngay, không chờ hệ thống báo gỡ
+        calls.removeAll { it.state == Call.STATE_DISCONNECTED }
         onChange?.invoke()
         serviceListener?.invoke()
     }

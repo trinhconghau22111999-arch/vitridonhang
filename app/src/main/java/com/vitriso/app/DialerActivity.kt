@@ -250,6 +250,7 @@ class DialerActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        CallService.clearStaleNotifications(applicationContext)
         reloadAppCands()
         loadPhoneContacts()
         show()
