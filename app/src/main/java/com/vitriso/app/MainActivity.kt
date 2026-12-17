@@ -171,6 +171,7 @@ class MainActivity : AppCompatActivity() {
     private var shooting = false
     private lateinit var unsavedPage: LinearLayout
     private lateinit var tvUnsavedNum: TextView
+    private lateinit var tvUnsavedName: TextView
     private lateinit var unsavedTitle: TextView
     private lateinit var btnUnsavedSms: Button
     private lateinit var btnUnsavedClose: Button
@@ -1068,6 +1069,15 @@ class MainActivity : AppCompatActivity() {
         tvT.gravity = Gravity.CENTER
         unsavedTitle = tvT
         unsavedPage.addView(tvT)
+        // Tên trong danh bạ máy của số này (khi chưa lưu vị trí trong app)
+        tvUnsavedName = TextView(this)
+        tvUnsavedName.textSize = 28f
+        tvUnsavedName.setTextColor(Color.parseColor("#1565C0"))
+        tvUnsavedName.setTypeface(null, android.graphics.Typeface.BOLD)
+        tvUnsavedName.gravity = Gravity.CENTER
+        tvUnsavedName.setPadding(0, dp(16), 0, 0)
+        tvUnsavedName.visibility = View.GONE
+        unsavedPage.addView(tvUnsavedName)
         tvUnsavedNum = TextView(this)
         tvUnsavedNum.textSize = 34f
         tvUnsavedNum.setTextColor(Color.BLACK)
@@ -1430,6 +1440,7 @@ class MainActivity : AppCompatActivity() {
         unsavedPhone = null
         unsavedTitle.visibility = View.GONE
         tvUnsavedNum.visibility = View.GONE
+        tvUnsavedName.visibility = View.GONE
         callRow.visibility = View.GONE
         btnUnsavedSms.visibility = View.GONE
         btnUnsavedClose.visibility = View.VISIBLE
@@ -1448,6 +1459,9 @@ class MainActivity : AppCompatActivity() {
         btnUnsavedClose.visibility = View.VISIBLE
         unsavedPhone = phone
         tvUnsavedNum.text = phone
+        val savedName = CallerName.deviceName(this, phone)
+        tvUnsavedName.text = savedName ?: ""
+        tvUnsavedName.visibility = if (savedName != null) View.VISIBLE else View.GONE
         topPanel.visibility = View.GONE
         btnZoom.visibility = View.GONE
         infoRow.visibility = View.GONE
