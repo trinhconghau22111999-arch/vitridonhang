@@ -51,7 +51,7 @@ object CallHolder {
 
     /**
      * Sau khi bấm gọi: chờ 2 giây cho màn hình gọi hiện lên rồi tắt app này đi
-     * (đóng bàn phím / màn hình chính phía dưới). Màn hình cuộc gọi nằm phía trên nên vẫn giữ,
+     * (đóng bàn phím / màn hình chính phía dưới; nếu màn hình gọi là của hệ thống thì tắt hẳn tiến trình app). Màn hình cuộc gọi nằm phía trên nên vẫn giữ,
      * gọi xong thì tự thoát về màn hình chính. Nếu cuộc gọi không được thực hiện thì không tắt.
      */
     fun closeAppSoon(a: Activity) {
@@ -62,7 +62,24 @@ object CallHolder {
             } catch (e: Exception) {
                 false
             }
-            if (inCall) a.finishAffinity()
+            if (!inCall) return@postDelayed
+            val isDefault = try {
+                (a.getSystemService(Context.TELECOM_SERVICE) as TelecomManager).defaultDialerPackage == a.packageName
+            } catch (e: Exception) {
+                false
+            }
+            if (isDefault) {
+                // Đang là app gọi mặc định: màn hình gọi cũng là của app này, chỉ đóng các màn hình phía dưới
+                a.finishAffinity()
+            } else {
+                // Màn hình gọi là của hệ thống: tắt hẳn app (dừng dịch vụ nền, xoá khỏi đa nhiệm, kết thúc tiến trình)
+                try {
+                    a.stopService(android.content.Intent(a, SyncService::class.java))
+                } catch (e: Exception) {
+                }
+                a.finishAndRemoveTask()
+                uiHandler.postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 400L)
+            }
         }, 2000L)
     }
 }
