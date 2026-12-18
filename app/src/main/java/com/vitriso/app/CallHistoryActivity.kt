@@ -37,7 +37,8 @@ class CallHistoryActivity : AppCompatActivity() {
     }
 
     private lateinit var list: LinearLayout
-    private var recs: List<CallRecIndex.Rec> = emptyList()
+    private var recs: List<SysCallRecs.Rec> = emptyList()
+    private var askedAudio = false
     private var number: String? = null
     private var all: List<Entry> = emptyList()
     private var query: String = ""
@@ -46,6 +47,10 @@ class CallHistoryActivity : AppCompatActivity() {
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
             if (ok) load() else showMessage("Cần cấp quyền đọc nhật ký cuộc gọi để xem lịch sử")
         }
+
+    // Quyền đọc file âm thanh để nghe bản ghi âm của máy (Recordings/sound_recorder/call_rec)
+    private val audioPermLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { load() }
 
     private val delPermLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
@@ -151,6 +156,10 @@ class CallHistoryActivity : AppCompatActivity() {
 
     private fun load() {
         showMessage("Đang tải…")
+        if (!SysCallRecs.hasPermission(this) && !askedAudio) {
+            askedAudio = true
+            audioPermLauncher.launch(SysCallRecs.permission())
+        }
         Thread {
             val out = ArrayList<Entry>()
             try {
@@ -172,7 +181,7 @@ class CallHistoryActivity : AppCompatActivity() {
                 runOnUiThread { showMessage("Không đọc được nhật ký cuộc gọi") }
                 return@Thread
             }
-            recs = CallRecIndex.all(this)
+            recs = if (SysCallRecs.hasPermission(this)) SysCallRecs.list(this) else emptyList()
             runOnUiThread { all = out; render(filtered()) }
         }.start()
     }
@@ -283,14 +292,12 @@ class CallHistoryActivity : AppCompatActivity() {
         }
     }
 
-    /** Bản ghi âm khớp với cuộc gọi này (cùng số, bắt đầu ghi trong lúc cuộc gọi diễn ra). */
-    private fun findRec(e: Entry): CallRecIndex.Rec? {
-        if (e.duration <= 0) return null
-        val norm = Phone.normalize(e.raw) ?: e.raw
-        val lo = e.date - 3000
-        val hi = e.date + 90000 + e.duration * 1000
-        return recs.filter { it.number == norm && it.start in lo..hi }
-            .minByOrNull { Math.abs(it.start - e.date) }
+    /** Bản ghi âm của máy khớp với cuộc gọi này (tên file chứa số hoặc tên danh bạ, giờ lưu khớp giờ gọi). */
+    private fun findRec(e: Entry): SysCallRecs.Rec? {
+        if (recs.isEmpty()) return null
+        return SysCallRecs.find(recs, e.raw, e.date, e.duration) {
+            CallerName.resolve(applicationContext, SyncHub.db(applicationContext), e.raw)
+        }
     }
 
     /** Một dòng nhật ký: giờ, mũi tên + số, loại cuộc gọi bên phải. */

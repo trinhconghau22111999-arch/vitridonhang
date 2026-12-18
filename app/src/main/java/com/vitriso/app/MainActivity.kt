@@ -3283,8 +3283,7 @@ class MainActivity : AppCompatActivity() {
         val need = listOf(
             Manifest.permission.CALL_PHONE,
             Manifest.permission.READ_PHONE_STATE,
-            Manifest.permission.READ_CALL_LOG,
-            Manifest.permission.RECORD_AUDIO
+            Manifest.permission.READ_CALL_LOG
         ).filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
         if (need.isEmpty()) requestDialerRole() else phonePermsLauncher.launch(need.toTypedArray())
     }

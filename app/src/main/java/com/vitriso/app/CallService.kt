@@ -29,13 +29,6 @@ class CallService : InCallService() {
         }
     }
 
-    // Tự bật ghi âm khi cuộc gọi kết nối, tự dừng khi cuộc gọi kết thúc
-    private val recCb = object : Call.Callback() {
-        override fun onStateChanged(call: Call, state: Int) {
-            if (state == Call.STATE_ACTIVE) autoStartRecording()
-        }
-    }
-
     // Canh giữ: nếu không còn cuộc gọi nào sống mà thông báo vẫn còn thì gỡ ngay (phòng khi hệ thống không báo kết thúc)
     private val watchdog = Handler(Looper.getMainLooper())
     private var watchCount = 0
@@ -83,7 +76,6 @@ class CallService : InCallService() {
 
     override fun onDestroy() {
         watchdog.removeCallbacks(watchTick)
-        stopRecording()
         CallHolder.serviceListener = null
         cancelOngoing()
         cancelNotif()
@@ -94,8 +86,6 @@ class CallService : InCallService() {
     override fun onCallAdded(call: Call) {
         super.onCallAdded(call)
         CallHolder.add(call)
-        call.registerCallback(recCb)
-        if (call.state == Call.STATE_ACTIVE) autoStartRecording()
         if (call.state == Call.STATE_RINGING) {
             call.registerCallback(ringCb)
             showIncoming(call)
@@ -108,21 +98,12 @@ class CallService : InCallService() {
     override fun onCallRemoved(call: Call) {
         super.onCallRemoved(call)
         call.unregisterCallback(ringCb)
-        call.unregisterCallback(recCb)
         CallHolder.remove(call)
         if (CallHolder.calls.isEmpty()) {
             getSharedPreferences("callui", Context.MODE_PRIVATE).edit().putBoolean("quiet", false).apply()
         }
         cancelNotif()
         if (!CallHolder.hasLiveCall()) cancelOngoing()
-        if (CallHolder.calls.isEmpty() && isRecording()) {
-            val where = stopRecording()
-            Toast.makeText(
-                this,
-                if (where != null) "Đã lưu ghi âm cuộc gọi: $where" else "Bản ghi âm quá ngắn, không lưu",
-                Toast.LENGTH_LONG
-            ).show()
-        }
     }
 
     @Suppress("OVERRIDE_DEPRECATION")
@@ -178,114 +159,6 @@ class CallService : InCallService() {
     }
 
     private val db by lazy { SyncHub.db(applicationContext) }
-
-    private var recorder: CallRecorder? = null
-    private var lastRecError = ""
-
-    fun isRecording(): Boolean = recorder?.isRecording == true
-
-    private val prefs by lazy { getSharedPreferences("callrec", Context.MODE_PRIVATE) }
-
-    /** Máy đã thử ghi nhiều lần đều thất bại: coi là không hỗ trợ, ẩn nút ghi âm. */
-    fun recordUnsupported(): Boolean {
-        if (prefs.getInt("fail", 0) < 2) return false
-        // Thử lại sau 12 giờ (vd. vừa cấp quyền, vừa đổi cài đặt máy) thay vì tắt vĩnh viễn
-        if (System.currentTimeMillis() - prefs.getLong("failAt", 0L) > 12 * 3600_000L) {
-            prefs.edit().putInt("fail", 0).apply()
-            return false
-        }
-        return true
-    }
-
-    /** Tự ghi khi cuộc gọi kết nối, nếu máy hỗ trợ và đã có quyền Micro. */
-    fun autoStartRecording() {
-        if (isRecording() || recordUnsupported()) return
-        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) !=
-            android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) {
-            Toast.makeText(this, "Chưa cấp quyền Micro nên chưa ghi âm được cuộc gọi", Toast.LENGTH_LONG).show()
-            return
-        }
-        if (startRecording()) {
-            prefs.edit().putInt("fail", 0).apply()
-            if (recorder?.bothSides == false) {
-                Toast.makeText(
-                    this,
-                    "Đang ghi âm bằng micro: bật loa ngoài để thu được cả hai bên",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
-        } else {
-            val n = prefs.getInt("fail", 0) + 1
-            prefs.edit().putInt("fail", n).putLong("failAt", System.currentTimeMillis()).apply()
-            // Báo lý do 2 lần đầu để biết vì sao; sau đó coi là máy không hỗ trợ và im lặng
-            Toast.makeText(
-                this,
-                "Máy không ghi âm được cuộc gọi (" + (recorder?.lastError ?: lastRecError) + ")",
-                Toast.LENGTH_LONG
-            ).show()
-        }
-        CallHolder.changed()
-    }
-
-    /** Bắt đầu ghi âm cuộc gọi hiện tại. Trả false nếu máy không ghi được. */
-    fun startRecording(): Boolean {
-        if (isRecording()) return true
-        val num = CallHolder.current()?.details?.handle?.schemeSpecificPart ?: ""
-        goForeground()
-        val r = CallRecorder(applicationContext)
-        if (!r.start(num)) {
-            lastRecError = r.lastError
-            leaveForeground()
-            return false
-        }
-        recorder = r
-        return true
-    }
-
-    /** Dừng ghi âm. Trả nơi lưu file hoặc null. */
-    fun stopRecording(): String? {
-        val r = recorder ?: return null
-        recorder = null
-        val where = r.stop()
-        leaveForeground()
-        return where
-    }
-
-    // Chạy dịch vụ ở nền trước (kèm thông báo) để hệ thống không chặn micro khi bạn thoát màn hình gọi
-    private fun goForeground() {
-        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= 26) {
-            val ch = NotificationChannel("recording", "Đang ghi âm cuộc gọi", NotificationManager.IMPORTANCE_LOW)
-            ch.setSound(null, null)
-            nm.createNotificationChannel(ch)
-        }
-        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        val open = PendingIntent.getActivity(this, 1, uiIntent(false), flags)
-        val n = NotificationCompat.Builder(this, "recording")
-            .setSmallIcon(R.drawable.ic_launcher)
-            .setContentTitle("Đang ghi âm cuộc gọi")
-            .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setOngoing(true)
-            .setContentIntent(open)
-            .build()
-        try {
-            if (Build.VERSION.SDK_INT >= 29) {
-                startForeground(REC_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
-            } else {
-                startForeground(REC_ID, n)
-            }
-        } catch (e: Exception) {
-        }
-    }
-
-    private fun leaveForeground() {
-        try {
-            stopForeground(Service.STOP_FOREGROUND_REMOVE)
-        } catch (e: Exception) {
-        }
-    }
 
     /**
      * Thanh thông báo cuộc gọi đang diễn ra: còn hiện khi bạn thoát khỏi màn hình gọi.
