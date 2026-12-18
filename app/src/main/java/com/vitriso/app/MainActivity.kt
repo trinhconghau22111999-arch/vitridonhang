@@ -175,6 +175,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvUnsavedName: TextView
     private lateinit var unsavedTitle: TextView
     private lateinit var btnUnsavedSms: Button
+    private lateinit var btnUnsavedHistory: Button
     private lateinit var btnUnsavedClose: Button
     /** Trang "chỉ có nút Lưu vị trí" mở bằng cách gõ # rồi bấm Tìm (vị trí không có số). */
     private var noPhoneMode = false
@@ -1142,6 +1143,14 @@ class MainActivity : AppCompatActivity() {
         callRow.layoutParams = lpCallRow
         unsavedPage.addView(callRow)
         refreshCallButtons()
+        // Lịch sử cuộc gọi của đúng số đang xem (nằm giữa nút Gọi và nút Nhắn tin)
+        btnUnsavedHistory = bigBtn("🕘 Lịch sử cuộc gọi", Color.parseColor("#6A1B9A")) {
+            val n = unsavedPhone?.let { Phone.normalize(it) ?: it }
+            val i = Intent(this, CallHistoryActivity::class.java)
+            if (n != null) i.putExtra(CallHistoryActivity.EXTRA_NUMBER, n)
+            startActivity(i)
+        }
+        unsavedPage.addView(btnUnsavedHistory)
         btnUnsavedSms = bigBtn("💬 Nhắn tin", Color.parseColor("#00838F")) {
             unsavedPhone?.let { sendSmsTo(it) }
         }
@@ -1480,6 +1489,7 @@ class MainActivity : AppCompatActivity() {
         tvUnsavedNum.visibility = View.GONE
         tvUnsavedName.visibility = View.GONE
         callRow.visibility = View.GONE
+        btnUnsavedHistory.visibility = View.GONE
         btnUnsavedSms.visibility = View.GONE
         btnUnsavedClose.visibility = View.VISIBLE
         topPanel.visibility = View.GONE
@@ -1493,6 +1503,7 @@ class MainActivity : AppCompatActivity() {
         unsavedTitle.visibility = View.VISIBLE
         tvUnsavedNum.visibility = View.VISIBLE
         callRow.visibility = View.VISIBLE
+        btnUnsavedHistory.visibility = View.VISIBLE
         btnUnsavedSms.visibility = View.VISIBLE
         btnUnsavedClose.visibility = View.VISIBLE
         unsavedPhone = phone
