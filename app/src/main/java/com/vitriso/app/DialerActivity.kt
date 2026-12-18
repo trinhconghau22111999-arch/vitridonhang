@@ -41,12 +41,21 @@ class DialerActivity : AppCompatActivity() {
     private val simBtns = ArrayList<Button>()
 
     // Gợi ý số: tìm trong danh bạ máy, địa điểm đã lưu trong app và danh bạ cũ (sao lưu) của app
-    private data class Cand(val name: String, val phone: String, val k: String, val src: String = "")
+    private data class Cand(val name: String, val phone: String, val k: String, val src: String = "") {
+        /** Tên đã bỏ dấu + chữ thường, tính một lần để mỗi lần gõ chỉ phải so chuỗi. */
+        val f: String by lazy(LazyThreadSafetyMode.NONE) { foldText(name) }
+        val digits: String by lazy(LazyThreadSafetyMode.NONE) { phone.filter { it.isDigit() } }
+    }
     private var phoneCands: List<Cand> = emptyList()
     private var appCands: List<Cand> = emptyList()
     private var loadingPhone = false
     private lateinit var sugg: LinearLayout
     private lateinit var etSearch: android.widget.EditText
+    private val searchHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val searchRun = Runnable {
+        val sq = etSearch.text.toString().trim()
+        if (sq.isNotEmpty()) showSearchResults(sq) else show()
+    }
 
     /** Chỉ giữ chữ số; 84xxxxxxxxx coi như 0xxxxxxxxx để +84 và 0 đều khớp. */
     private fun numKey(s: String): String = s.filter { it.isDigit() }.let {
@@ -128,7 +137,8 @@ class DialerActivity : AppCompatActivity() {
             override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
             override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
             override fun afterTextChanged(s: android.text.Editable?) {
-                show()
+                searchHandler.removeCallbacks(searchRun)
+                searchHandler.postDelayed(searchRun, 200L)
             }
         })
         etSearch.setOnEditorActionListener { _, _, _ ->
@@ -328,6 +338,8 @@ class DialerActivity : AppCompatActivity() {
                 }
             } catch (e: Exception) {
             }
+            // Tính sẵn tên đã bỏ dấu ở luồng nền để lần gõ đầu tiên không bị khựng
+            for (c in list) { c.f; c.digits }
             runOnUiThread {
                 phoneCands = list
                 loadingPhone = false
@@ -406,24 +418,18 @@ class DialerActivity : AppCompatActivity() {
         }
     }
 
-    /** Bỏ dấu, chữ thường, để gõ "nguyen" vẫn tìm ra "Nguyễn". */
-    private fun fold(s: String): String =
-        java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD)
-            .replace(Regex("\\p{Mn}+"), "")
-            .replace('đ', 'd')
-
     /** Kết quả tìm theo tên hoặc số trong danh bạ máy, vị trí đã lưu và danh bạ app; bấm vào để điền số. */
     private fun showSearchResults(sq: String) {
         sugg.removeAllViews()
-        val qn = fold(sq)
+        val qn = foldText(sq)
         val qd = sq.filter { it.isDigit() }
         val digitsOnly = qd.isNotEmpty() && sq.all { it.isDigit() || it == '+' || it == ' ' || it == '.' || it == '-' }
         val seen = HashSet<String>()
         val found = (phoneCands + appCands).filter { c ->
-            val byName = fold(c.name).contains(qn)
-            val byNum = digitsOnly && qd.length >= 2 && (c.k.contains(numKey(qd)) || c.phone.filter { it.isDigit() }.contains(qd))
+            val byName = c.f.contains(qn)
+            val byNum = digitsOnly && qd.length >= 2 && (c.k.contains(numKey(qd)) || c.digits.contains(qd))
             (byName || byNum) && seen.add(c.name + "|" + c.k)
-        }.take(40)
+        }.take(25)
         if (found.isEmpty()) {
             val t = TextView(this)
             t.text = "Không tìm thấy"
@@ -636,4 +642,12 @@ class DialerActivity : AppCompatActivity() {
         startActivity(i)
         finish()
     }
+}
+
+private val MARKS = Regex("\\p{Mn}+")
+
+/** Bỏ dấu, chữ thường, để gõ "nguyen" vẫn tìm ra "Nguyễn". */
+private fun foldText(s: String): String {
+    val n = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD)
+    return MARKS.replace(n, "").replace('đ', 'd')
 }
