@@ -1,6 +1,11 @@
 package com.vitriso.app
 
+import android.app.Activity
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.telecom.Call
+import android.telecom.TelecomManager
 import android.telecom.InCallService
 
 /** Giữ danh sách cuộc gọi hiện tại để màn hình cuộc gọi đọc và cập nhật. */
@@ -40,5 +45,24 @@ object CallHolder {
         calls.removeAll { it.state == Call.STATE_DISCONNECTED }
         onChange?.invoke()
         serviceListener?.invoke()
+    }
+
+    private val uiHandler = Handler(Looper.getMainLooper())
+
+    /**
+     * Sau khi bấm gọi: chờ 2 giây cho màn hình gọi hiện lên rồi tắt app này đi
+     * (đóng bàn phím / màn hình chính phía dưới). Màn hình cuộc gọi nằm phía trên nên vẫn giữ,
+     * gọi xong thì tự thoát về màn hình chính. Nếu cuộc gọi không được thực hiện thì không tắt.
+     */
+    fun closeAppSoon(a: Activity) {
+        uiHandler.postDelayed({
+            if (a.isFinishing || a.isDestroyed) return@postDelayed
+            val inCall = hasLiveCall() || try {
+                (a.getSystemService(Context.TELECOM_SERVICE) as TelecomManager).isInCall
+            } catch (e: Exception) {
+                false
+            }
+            if (inCall) a.finishAffinity()
+        }, 2000L)
     }
 }

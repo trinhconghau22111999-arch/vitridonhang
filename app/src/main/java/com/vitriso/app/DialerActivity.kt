@@ -505,6 +505,7 @@ class DialerActivity : AppCompatActivity() {
             val i = Intent(Intent.ACTION_CALL, Uri.fromParts("tel", n, null))
             if (h != null) i.putExtra(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, h)
             startActivity(i)
+            CallHolder.closeAppSoon(this)
         } catch (e: Exception) {
             Toast.makeText(this, "Không gọi được", Toast.LENGTH_LONG).show()
         }

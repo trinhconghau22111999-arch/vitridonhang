@@ -3198,6 +3198,7 @@ class MainActivity : AppCompatActivity() {
             val i = Intent(Intent.ACTION_CALL, Uri.parse("tel:$num"))
             if (h != null) i.putExtra(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, h)
             startActivity(i)
+            CallHolder.closeAppSoon(this)
         } catch (e: Exception) {
             dialOtherApp(num)
         }
