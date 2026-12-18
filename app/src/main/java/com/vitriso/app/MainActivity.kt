@@ -469,6 +469,16 @@ class MainActivity : AppCompatActivity() {
         updateSaveMapButton()
         resumeOfflineJob()
         refreshMap()
+        // Mở lại app (vd. sau khi bấm gọi app tự tắt): điền lại số vừa tìm trong ngày vào ô số ở trên cùng.
+        // Nếu có số từ app khác chuyển sang thì handleIntent bên dưới sẽ thay bằng số đó.
+        try {
+            val ls = getSharedPreferences("last_search", MODE_PRIVATE)
+            val lp = ls.getString("phone", null)
+            if (lp != null && ls.getString("day", "") == today() && etPhone.text.isNullOrEmpty()) {
+                etPhone.setText(lp)
+            }
+        } catch (e: Exception) {
+        }
         handleIntent(intent)
 
         getLocation { loc ->
@@ -1440,6 +1450,12 @@ class MainActivity : AppCompatActivity() {
             return
         }
         etPhone.setText(phone)
+        // Nhớ số vừa tìm (dù đã lưu vị trí hay chưa) để mở lại app trong ngày thì điền lại; tìm số khác thì thay bằng số đó
+        try {
+            getSharedPreferences("last_search", MODE_PRIVATE).edit()
+                .putString("phone", phone).putString("day", today()).apply()
+        } catch (e: Exception) {
+        }
         val p = db.getPlace(phone)
         if (p != null) {
             // Đã giao hôm nay thì chỉ hiện lại vị trí, không đưa trở lại chuyến đi
