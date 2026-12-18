@@ -75,6 +75,7 @@ class CallService : InCallService() {
     override fun onUnbind(intent: Intent?): Boolean {
         // Hệ thống ngắt dịch vụ khi không còn cuộc gọi: gỡ sạch thông báo
         CallHolder.calls.clear()
+        getSharedPreferences("callui", Context.MODE_PRIVATE).edit().putBoolean("quiet", false).apply()
         cancelOngoing()
         cancelNotif()
         return super.onUnbind(intent)
@@ -99,7 +100,9 @@ class CallService : InCallService() {
             call.registerCallback(ringCb)
             showIncoming(call)
         }
-        openUi(false)
+        // Đã tắt app sau khi bấm gọi: hệ thống bật lại dịch vụ, không mở lại màn hình gọi cho cuộc gọi đi đó
+        val quiet = getSharedPreferences("callui", Context.MODE_PRIVATE).getBoolean("quiet", false)
+        if (!(quiet && call.state != Call.STATE_RINGING)) openUi(false)
     }
 
     override fun onCallRemoved(call: Call) {
@@ -107,6 +110,9 @@ class CallService : InCallService() {
         call.unregisterCallback(ringCb)
         call.unregisterCallback(recCb)
         CallHolder.remove(call)
+        if (CallHolder.calls.isEmpty()) {
+            getSharedPreferences("callui", Context.MODE_PRIVATE).edit().putBoolean("quiet", false).apply()
+        }
         cancelNotif()
         if (!CallHolder.hasLiveCall()) cancelOngoing()
         if (CallHolder.calls.isEmpty() && isRecording()) {

@@ -68,18 +68,21 @@ object CallHolder {
             } catch (e: Exception) {
                 false
             }
+            // Tắt hẳn app (kể cả khi đang là app gọi mặc định): dừng dịch vụ nền, xoá khỏi đa nhiệm, kết thúc tiến trình.
+            // Hệ thống sẽ tự bật lại CallService khi còn cuộc gọi; cờ này báo dịch vụ đừng mở lại màn hình gọi.
             if (isDefault) {
-                // Đang là app gọi mặc định: màn hình gọi cũng là của app này, chỉ đóng các màn hình phía dưới
-                a.finishAffinity()
-            } else {
-                // Màn hình gọi là của hệ thống: tắt hẳn app (dừng dịch vụ nền, xoá khỏi đa nhiệm, kết thúc tiến trình)
                 try {
-                    a.stopService(android.content.Intent(a, SyncService::class.java))
+                    a.getSharedPreferences("callui", Context.MODE_PRIVATE).edit()
+                        .putBoolean("quiet", true).commit()
                 } catch (e: Exception) {
                 }
-                a.finishAndRemoveTask()
-                uiHandler.postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 400L)
             }
+            try {
+                a.stopService(android.content.Intent(a, SyncService::class.java))
+            } catch (e: Exception) {
+            }
+            a.finishAndRemoveTask()
+            uiHandler.postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 400L)
         }, 2000L)
     }
 }
