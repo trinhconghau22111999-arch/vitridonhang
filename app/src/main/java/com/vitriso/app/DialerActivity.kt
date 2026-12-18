@@ -41,11 +41,12 @@ class DialerActivity : AppCompatActivity() {
     private val simBtns = ArrayList<Button>()
 
     // Gợi ý số: tìm trong danh bạ máy, địa điểm đã lưu trong app và danh bạ cũ (sao lưu) của app
-    private data class Cand(val name: String, val phone: String, val k: String)
+    private data class Cand(val name: String, val phone: String, val k: String, val src: String = "")
     private var phoneCands: List<Cand> = emptyList()
     private var appCands: List<Cand> = emptyList()
     private var loadingPhone = false
     private lateinit var sugg: LinearLayout
+    private lateinit var etSearch: android.widget.EditText
 
     /** Chỉ giữ chữ số; 84xxxxxxxxx coi như 0xxxxxxxxx để +84 và 0 đều khớp. */
     private fun numKey(s: String): String = s.filter { it.isDigit() }.let {
@@ -106,7 +107,37 @@ class DialerActivity : AppCompatActivity() {
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
         root.setBackgroundColor(Color.WHITE)
-        root.setPadding(dp(12), dp(40), dp(12), dp(16))
+        root.setPadding(dp(12), dp(12), dp(12), dp(16))
+
+        // Ô tìm kiếm: gõ chữ hoặc số để tìm tên / số trong danh bạ máy, vị trí đã lưu và danh bạ app
+        etSearch = android.widget.EditText(this)
+        etSearch.hint = "🔍 Tìm tên hoặc số (danh bạ, vị trí, danh bạ app)"
+        etSearch.textSize = 17f
+        etSearch.setTextColor(Color.BLACK)
+        etSearch.setHintTextColor(Color.GRAY)
+        etSearch.isSingleLine = true
+        etSearch.inputType = android.text.InputType.TYPE_CLASS_TEXT
+        etSearch.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+        etSearch.setPadding(dp(14), dp(10), dp(14), dp(10))
+        val searchBg = android.graphics.drawable.GradientDrawable()
+        searchBg.setColor(Color.WHITE)
+        searchBg.setStroke(dp(1), Color.parseColor("#9E9E9E"))
+        searchBg.cornerRadius = dp(10).toFloat()
+        etSearch.background = searchBg
+        etSearch.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+            override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) {
+                show()
+            }
+        })
+        etSearch.setOnEditorActionListener { _, _, _ ->
+            hideKeyboard()
+            true
+        }
+        val searchLp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        searchLp.setMargins(dp(4), dp(4), dp(4), dp(6))
+        root.addView(etSearch, searchLp)
 
         // Tên đã lưu trong danh bạ (nếu số này có trong danh bạ)
         tvName = TextView(this)
@@ -262,9 +293,9 @@ class DialerActivity : AppCompatActivity() {
             val list = ArrayList<Cand>()
             for (p in SyncHub.db(applicationContext).allPlaces()) {
                 if (Phone.isNoPhone(p.phone)) continue
-                list.add(Cand(p.name, p.phone, numKey(p.phone)))
+                list.add(Cand(p.name, p.phone, numKey(p.phone), "Vị trí"))
             }
-            for ((n, ph) in OldContactsActivity.loadPairs(this)) list.add(Cand(n, ph, numKey(ph)))
+            for ((n, ph) in OldContactsActivity.loadPairs(this)) list.add(Cand(n, ph, numKey(ph), "Danh bạ app"))
             appCands = list
         } catch (e: Exception) {
         }
@@ -292,7 +323,7 @@ class DialerActivity : AppCompatActivity() {
                         val n = c.getString(0)?.trim().orEmpty()
                         val ph = c.getString(1)?.trim().orEmpty()
                         val k = numKey(ph)
-                        if (k.isNotEmpty()) list.add(Cand(if (n.isEmpty()) ph else n, ph, k))
+                        if (k.isNotEmpty()) list.add(Cand(if (n.isEmpty()) ph else n, ph, k, "Danh bạ máy"))
                     }
                 }
             } catch (e: Exception) {
@@ -362,7 +393,68 @@ class DialerActivity : AppCompatActivity() {
         val all = if (q.length >= 3) phoneCands + appCands else emptyList()
         val exact = all.firstOrNull { it.k == q }
         showName(contactName(sb.toString()) ?: exact?.name ?: "")
-        showSuggestions(q, all)
+        val sq = etSearch.text.toString().trim()
+        if (sq.isNotEmpty()) showSearchResults(sq) else showSuggestions(q, all)
+    }
+
+    private fun hideKeyboard() {
+        try {
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+            imm.hideSoftInputFromWindow(etSearch.windowToken, 0)
+            etSearch.clearFocus()
+        } catch (e: Exception) {
+        }
+    }
+
+    /** Bỏ dấu, chữ thường, để gõ "nguyen" vẫn tìm ra "Nguyễn". */
+    private fun fold(s: String): String =
+        java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")
+            .replace('đ', 'd')
+
+    /** Kết quả tìm theo tên hoặc số trong danh bạ máy, vị trí đã lưu và danh bạ app; bấm vào để điền số. */
+    private fun showSearchResults(sq: String) {
+        sugg.removeAllViews()
+        val qn = fold(sq)
+        val qd = sq.filter { it.isDigit() }
+        val digitsOnly = qd.isNotEmpty() && sq.all { it.isDigit() || it == '+' || it == ' ' || it == '.' || it == '-' }
+        val seen = HashSet<String>()
+        val found = (phoneCands + appCands).filter { c ->
+            val byName = fold(c.name).contains(qn)
+            val byNum = digitsOnly && qd.length >= 2 && (c.k.contains(numKey(qd)) || c.phone.filter { it.isDigit() }.contains(qd))
+            (byName || byNum) && seen.add(c.name + "|" + c.k)
+        }.take(40)
+        if (found.isEmpty()) {
+            val t = TextView(this)
+            t.text = "Không tìm thấy"
+            t.textSize = 16f
+            t.setTextColor(Color.GRAY)
+            t.gravity = Gravity.CENTER
+            t.setPadding(dp(16), dp(16), dp(16), dp(16))
+            sugg.addView(t)
+            return
+        }
+        for (c in found) {
+            val t = TextView(this)
+            t.text = c.name + "\n☎ " + c.phone + (if (c.src.isNotEmpty()) "  ·  " + c.src else "")
+            t.textSize = 16f
+            t.setTextColor(Color.BLACK)
+            t.setPadding(dp(16), dp(8), dp(16), dp(8))
+            val bg = android.graphics.drawable.GradientDrawable()
+            bg.setColor(Color.parseColor("#EEEEEE"))
+            bg.cornerRadius = dp(12).toFloat()
+            t.background = bg
+            t.setOnClickListener {
+                sb.setLength(0)
+                sb.append(c.phone.filter { ch -> ch.isDigit() || ch == '+' }.take(30))
+                etSearch.setText("")
+                hideKeyboard()
+                show()
+            }
+            val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            lp.setMargins(dp(6), dp(3), dp(6), dp(3))
+            sugg.addView(t, lp)
+        }
     }
 
     /** Hiện tối đa 6 số có chứa dãy số đang gõ, bấm vào để điền số đó. */
