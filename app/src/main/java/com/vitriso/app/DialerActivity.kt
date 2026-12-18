@@ -51,6 +51,13 @@ class DialerActivity : AppCompatActivity() {
     private var loadingPhone = false
     private lateinit var sugg: LinearLayout
     private lateinit var etSearch: android.widget.EditText
+    // Các phần bàn phím (số, phím bấm, Gọi, Về bản đồ, nhắn tin...) được ẩn khi đang tìm kiếm để nhường chỗ cho kết quả
+    private val searchHide = ArrayList<View>()
+    private fun applySearchMode() {
+        val searching = etSearch.text.toString().trim().isNotEmpty()
+        val v = if (searching) View.GONE else View.VISIBLE
+        for (x in searchHide) if (x.visibility != v) x.visibility = v
+    }
     private val searchHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val searchRun = Runnable {
         val sq = etSearch.text.toString().trim()
@@ -137,6 +144,7 @@ class DialerActivity : AppCompatActivity() {
             override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
             override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
             override fun afterTextChanged(s: android.text.Editable?) {
+                applySearchMode()
                 searchHandler.removeCallbacks(searchRun)
                 searchHandler.postDelayed(searchRun, 200L)
             }
@@ -172,6 +180,7 @@ class DialerActivity : AppCompatActivity() {
             nameScroll,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40))
         )
+        searchHide.add(nameScroll)
 
         tvNumber = TextView(this)
         tvNumber.textSize = 34f
@@ -200,6 +209,7 @@ class DialerActivity : AppCompatActivity() {
             tvNumber,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(80))
         )
+        searchHide.add(tvNumber)
 
         val rows = listOf(
             listOf("1", "2", "3"),
@@ -217,6 +227,7 @@ class DialerActivity : AppCompatActivity() {
                 )
             }
             root.addView(row)
+            searchHide.add(row)
         }
 
         last = LinearLayout(this)
@@ -232,12 +243,14 @@ class DialerActivity : AppCompatActivity() {
             key("\u232B", { del() }, { clear() })
         )
         root.addView(last)
+        searchHide.add(last)
 
         val back = Button(this)
         back.text = "Về bản đồ"
         back.isAllCaps = false
         back.setOnClickListener { finish() }
         root.addView(back)
+        searchHide.add(back)
 
 
         // Nhắn tin (dán nội dung soạn sẵn vào app tin nhắn) | Nội dung (trang soạn sẵn)
@@ -254,6 +267,7 @@ class DialerActivity : AppCompatActivity() {
         note.setOnClickListener { startActivity(Intent(this, NoteActivity::class.java)) }
         msgRow.addView(note, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         root.addView(msgRow)
+        searchHide.add(msgRow)
 
         // Đẩy nút Lịch sử cuộc gọi xuống dưới cùng màn hình
         // Vùng gợi ý số khớp (danh bạ máy + danh bạ app), cuộn được
@@ -400,6 +414,7 @@ class DialerActivity : AppCompatActivity() {
     }
 
     private fun show() {
+        applySearchMode()
         tvNumber.text = sb.toString()
         val q = numKey(sb.toString())
         val all = if (q.length >= 3) phoneCands + appCands else emptyList()
