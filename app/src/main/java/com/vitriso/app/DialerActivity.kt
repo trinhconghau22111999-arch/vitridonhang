@@ -53,8 +53,10 @@ class DialerActivity : AppCompatActivity() {
     private lateinit var etSearch: android.widget.EditText
     // Các phần bàn phím (số, phím bấm, Gọi, Về bản đồ, nhắn tin...) được ẩn khi đang tìm kiếm để nhường chỗ cho kết quả
     private val searchHide = ArrayList<View>()
+    private var btnClear: TextView? = null
     private fun applySearchMode() {
         val searching = etSearch.text.toString().trim().isNotEmpty()
+        btnClear?.visibility = if (etSearch.text.isNullOrEmpty()) View.GONE else View.VISIBLE
         val v = if (searching) View.GONE else View.VISIBLE
         for (x in searchHide) if (x.visibility != v) x.visibility = v
     }
@@ -134,7 +136,7 @@ class DialerActivity : AppCompatActivity() {
         etSearch.isSingleLine = true
         etSearch.inputType = android.text.InputType.TYPE_CLASS_TEXT
         etSearch.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
-        etSearch.setPadding(dp(14), dp(10), dp(14), dp(10))
+        etSearch.setPadding(dp(14), dp(10), dp(48), dp(10))
         val searchBg = android.graphics.drawable.GradientDrawable()
         searchBg.setColor(Color.WHITE)
         searchBg.setStroke(dp(1), Color.parseColor("#9E9E9E"))
@@ -155,7 +157,28 @@ class DialerActivity : AppCompatActivity() {
         }
         val searchLp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         searchLp.setMargins(dp(4), dp(4), dp(4), dp(6))
-        root.addView(etSearch, searchLp)
+        // Dấu ✕ ở cuối ô: xoá hết chữ, bàn phím số hiện lại
+        val searchBox = android.widget.FrameLayout(this)
+        searchBox.addView(
+            etSearch,
+            android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        )
+        val clearBtn = TextView(this)
+        clearBtn.text = "✕"
+        clearBtn.textSize = 20f
+        clearBtn.setTextColor(Color.DKGRAY)
+        clearBtn.gravity = Gravity.CENTER
+        clearBtn.visibility = View.GONE
+        clearBtn.setOnClickListener {
+            etSearch.setText("")
+            hideKeyboard()
+        }
+        btnClear = clearBtn
+        searchBox.addView(
+            clearBtn,
+            android.widget.FrameLayout.LayoutParams(dp(44), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END)
+        )
+        root.addView(searchBox, searchLp)
 
         // Tên đã lưu trong danh bạ (nếu số này có trong danh bạ)
         tvName = TextView(this)
